@@ -14,11 +14,9 @@ builds the airtime metric from is taken from the PPDU statistics instead.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
-Index: backports-7.2/drivers/net/wireless/ath/ath11k/dp_rx.c
-===================================================================
---- backports-7.2.orig/drivers/net/wireless/ath/ath11k/dp_rx.c
-+++ backports-7.2/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -1381,6 +1381,9 @@ ath11k_update_per_peer_tx_stats(struct a
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -1386,6 +1386,9 @@ ath11k_update_per_peer_tx_stats(struct a
  	u32 tx_duration = 0;
  	u8 tid = HTT_PPDU_STATS_NON_QOS_TID;
  	bool is_ampdu = false;
@@ -28,7 +26,7 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/dp_rx.c
  
  	if (!(usr_stats->tlv_flags & BIT(HTT_PPDU_STATS_TAG_USR_RATE)))
  		return;
-@@ -1505,9 +1508,27 @@ ath11k_update_per_peer_tx_stats(struct a
+@@ -1510,9 +1513,27 @@ ath11k_update_per_peer_tx_stats(struct a
  
  		if (ath11k_debugfs_is_extd_tx_stats_enabled(ar))
  			ath11k_debugfs_sta_add_tx_stats(arsta, peer_stats, rate_idx);
@@ -56,11 +54,9 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/dp_rx.c
  	rcu_read_unlock();
  }
  
-Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
-===================================================================
---- backports-7.2.orig/drivers/net/wireless/ath/ath11k/mac.c
-+++ backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
-@@ -3570,6 +3570,14 @@ static void ath11k_mac_op_bss_info_chang
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -3587,6 +3587,14 @@ static void ath11k_mac_op_bss_info_chang
  					    ret);
  		}
  
@@ -75,7 +71,7 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
  		if (arvif->bcca_zero_sent)
  			arvif->do_not_send_tmpl = true;
  		else
-@@ -6603,6 +6611,26 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6672,6 +6680,26 @@ static void ath11k_mac_op_tx(struct ieee
  	 * which is what makes the check it performs vacuous rather than
  	 * wrong.
  	 */
@@ -102,7 +98,7 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
  	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
  		struct sk_buff *orig = skb;
  
-@@ -6982,6 +7010,50 @@ static u8 ath11k_nss_vdev_mode(struct at
+@@ -7030,6 +7058,50 @@ static u8 ath11k_nss_vdev_mode(struct at
  	return ATH11K_HW_TXRX_NATIVE_WIFI;
  }
  
@@ -150,29 +146,31 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
 +	.rx = ath11k_nss_mesh_rx,
 +};
 +
- static void ath11k_nss_vdev_register(struct ath11k_vif *arvif,
- 				     struct ieee80211_vif *vif)
- {
-@@ -6996,13 +7068,20 @@ static void ath11k_nss_vdev_register(str
+ /* The firmware owns the radio's rings, so an interface it does not take
+  * cannot carry data at all and is refused.
+  */
+@@ -7044,13 +7116,22 @@ static int ath11k_nss_vdev_register(stru
  	if (!wdev || !wdev->netdev)
- 		return;
+ 		return 0;
  
--	ret = nss_wifi_vdev_register(wdev->netdev, ar->pdev_idx, arvif->vdev_id,
--				     vif->addr,
+-	ret = nss_wifi_vdev_register(ar->ab->nss_soc, wdev->netdev,
+-				     ar->pdev_idx, arvif->vdev_id, vif->addr,
 -				     vif->type == NL80211_IFTYPE_AP,
 -				     ath11k_nss_vdev_mode(ar->ab, vif,
 -							  IEEE80211_OFFLOAD_ENCAP_ENABLED),
 -				     ath11k_nss_vdev_mode(ar->ab, vif,
 -							  IEEE80211_OFFLOAD_DECAP_ENABLED));
 +	if (vif->type == NL80211_IFTYPE_MESH_POINT)
-+		ret = nss_wifi_mesh_register(wdev->netdev, ar->pdev_idx,
-+					     arvif->vdev_id, vif->addr,
++		ret = nss_wifi_mesh_register(ar->ab->nss_soc, wdev->netdev,
++					     ar->pdev_idx, arvif->vdev_id,
++					     vif->addr,
 +					     ath11k_nss_vdev_mode(ar->ab, vif,
 +								  IEEE80211_OFFLOAD_ENCAP_ENABLED),
 +					     &ath11k_nss_mesh_ops, arvif);
 +	else
-+		ret = nss_wifi_vdev_register(wdev->netdev, ar->pdev_idx,
-+					     arvif->vdev_id, vif->addr,
++		ret = nss_wifi_vdev_register(ar->ab->nss_soc, wdev->netdev,
++					     ar->pdev_idx, arvif->vdev_id,
++					     vif->addr,
 +					     vif->type == NL80211_IFTYPE_AP,
 +					     ath11k_nss_vdev_mode(ar->ab, vif,
 +								  IEEE80211_OFFLOAD_ENCAP_ENABLED),
@@ -181,33 +179,7 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
  	if (ret < 0) {
  		ath11k_warn(ar->ab, "failed to give vdev %d to the NSS firmware: %d\n",
  			    arvif->vdev_id, ret);
-@@ -10127,6 +10206,7 @@ static int ath11k_mac_op_sta_state(struc
- 	enum ieee80211_ap_reg_power power_type;
- 	struct cur_regulatory_info *reg_info;
- 	struct ath11k_peer *peer;
-+	u16 peer_id;
- 	int ret = 0;
- 
- 	/* cancel must be done outside the mutex to avoid deadlock */
-@@ -10195,9 +10275,17 @@ static int ath11k_mac_op_sta_state(struc
- 		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
- 		if (peer)
- 			peer->is_authorized = true;
-+		peer_id = peer ? peer->peer_id : 0;
- 
- 		spin_unlock_bh(&ar->ab->base_lock);
- 
-+		/* An open mesh installs no key, which is where the firmware
-+		 * is otherwise told a peer may pass frames.
-+		 */
-+		if (ar->ab->nss_offload && peer_id &&
-+		    vif->type == NL80211_IFTYPE_MESH_POINT)
-+			nss_wifi_peer_authorize(peer_id);
-+
- 		if (vif->type == NL80211_IFTYPE_STATION && arvif->is_up) {
- 			ret = ath11k_wmi_set_peer_param(ar, sta->addr,
- 							arvif->vdev_id,
-@@ -10283,6 +10371,44 @@ static int ath11k_mac_op_net_setup_tc(st
+@@ -10355,6 +10436,44 @@ static int ath11k_mac_op_net_setup_tc(st
   * The subsystem only asks once it has resolved the destination to a
   * station it holds.
   */
@@ -252,7 +224,7 @@ Index: backports-7.2/drivers/net/wireless/ath/ath11k/mac.c
  static int ath11k_mac_op_net_fill_forward_path(struct ieee80211_hw *hw,
  					       struct ieee80211_vif *vif,
  					       struct ieee80211_sta *sta,
-@@ -10339,6 +10465,7 @@ static const struct ieee80211_ops ath11k
+@@ -10411,6 +10530,7 @@ static const struct ieee80211_ops ath11k
  	.flush_sta			= ath11k_mac_op_flush_sta,
  	.sta_statistics			= ath11k_mac_op_sta_statistics,
  	.net_setup_tc			= ath11k_mac_op_net_setup_tc,
