@@ -153,7 +153,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	default:
  		return -EOPNOTSUPP;
  	}
-@@ -1906,6 +1929,231 @@ static int qca8k_connect_tag_protocol(st
+@@ -1906,6 +1929,232 @@ static int qca8k_connect_tag_protocol(st
  	return 0;
  }
  
@@ -309,7 +309,8 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 +		if (dsa_port_is_user(dp))
 +			val |= QCA8K_PORT_VLAN_TLS_EN;
 +		else
-+			val |= QCA8K_PORT_VLAN_COREP_EN;
++			val |= QCA8K_PORT_VLAN_COREP_EN |
++			       QCA8K_PORT_VLAN_PROPAGATION_EN;
 +
 +		ret = qca8k_write(priv, QCA8K_REG_PORT_VLAN_CTRL1(dp->index),
 +				  val);
@@ -385,7 +386,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void qca8k_setup_hol_fixup(struct qca8k_priv *priv, int port)
  {
  	u32 mask;
-@@ -2013,28 +2261,20 @@ qca8k_setup(struct dsa_switch *ds)
+@@ -2013,28 +2262,20 @@ qca8k_setup(struct dsa_switch *ds)
  		qca8k_port_set_status(priv, dp->index, 0);
  
  	/* Enable QCA header mode on all cpu ports */
@@ -422,7 +423,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ret)
  		return ret;
  
-@@ -2113,6 +2353,14 @@ qca8k_setup(struct dsa_switch *ds)
+@@ -2113,6 +2354,14 @@ qca8k_setup(struct dsa_switch *ds)
  	return 0;
  }
  
@@ -437,7 +438,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static const struct phylink_mac_ops qca8k_phylink_mac_ops = {
  	.mac_select_pcs	= qca8k_phylink_mac_select_pcs,
  	.mac_config	= qca8k_phylink_mac_config,
-@@ -2122,7 +2370,9 @@ static const struct phylink_mac_ops qca8
+@@ -2122,7 +2371,9 @@ static const struct phylink_mac_ops qca8
  
  static const struct dsa_switch_ops qca8k_switch_ops = {
  	.get_tag_protocol	= qca8k_get_tag_protocol,
@@ -447,7 +448,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	.get_strings		= qca8k_get_strings,
  	.get_ethtool_stats	= qca8k_get_ethtool_stats,
  	.get_sset_count		= qca8k_get_sset_count,
-@@ -2151,6 +2401,8 @@ static const struct dsa_switch_ops qca8k
+@@ -2151,6 +2402,8 @@ static const struct dsa_switch_ops qca8k
  	.port_vlan_filtering	= qca8k_port_vlan_filtering,
  	.port_vlan_add		= qca8k_port_vlan_add,
  	.port_vlan_del		= qca8k_port_vlan_del,
