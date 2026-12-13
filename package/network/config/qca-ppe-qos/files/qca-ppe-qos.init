@@ -81,14 +81,17 @@ valid_ports() {		# space/comma separated ports or ranges; empty = any
 	return 0
 }
 
-# Every DSA user port of the switch, from what is present rather than from a
-# name or a count - the port set differs across boards.
+# Every DSA user port of the PPE switch, from what is present rather than from
+# a name or a count - the port set differs across boards, and boards with a
+# cascaded DSA switch (e.g. qca8k) expose its ports under phys_switch_id too.
 switch_ports() {
 	local d
 	for d in /sys/class/net/*/phys_switch_id ; do
 		[ -s "$d" ] || continue
 		d="${d%/phys_switch_id}"
-		echo "${d##*/}"
+		case "$(readlink -f "$d/device/driver" 2>/dev/null)" in
+		*/qca-ppe) echo "${d##*/}" ;;
+		esac
 	done
 }
 
@@ -124,7 +127,10 @@ wan_port() {
 		seen="$seen $dev"
 		dev=$(vlan_lower "$dev")
 	done
-	[ -n "$dev" ] && echo "$dev"
+	[ -n "$dev" ] || return 0
+	case "$(readlink -f "/sys/class/net/$dev/device/driver" 2>/dev/null)" in
+	*/qca-ppe) echo "$dev" ;;
+	esac
 }
 
 # One flower filter per ECN codepoint. $1=port $2=protocol $3=ip_proto
