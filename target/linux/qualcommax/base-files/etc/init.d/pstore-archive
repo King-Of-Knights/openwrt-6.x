@@ -11,7 +11,7 @@
 START=11
 
 boot() {
-	local boot_id dir d
+	local boot_id dir d n=0 c=0
 
 	grep -q pstore /proc/filesystems || return 0
 	mkdir -p /sys/fs/pstore
@@ -28,15 +28,17 @@ boot() {
 
 	# Bound the history, but never by dropping a crash: an archive with a dmesg record
 	# (panic, Oops, lockup) is the evidence of a fault and is kept up to 50 of them; only
-	# console-only archives (clean reboots) rotate, the newest 20 kept. Mtime decides only
-	# among the same kind: before NTP the clock is a guess, and a mtime order once rotated a
-	# fresh crash record out behind older clean ones.
-	for d in $(ls -dt /root/pstore/*/ 2>/dev/null); do
-		ls "$d"dmesg-ramoops-* >/dev/null 2>&1 && echo "c $d" || echo "n $d"
-	done > /tmp/pstore.kinds
-	for d in $(grep '^n ' /tmp/pstore.kinds | cut -d' ' -f2 | tail -n +21) \
-		 $(grep '^c ' /tmp/pstore.kinds | cut -d' ' -f2 | tail -n +51); do
-		rm -rf "$d"
+	# console-only archives (clean reboots) rotate, the newest 20 kept. Age is the timestamp
+	# the directory name starts with, never the mtime: a sysupgrade restores /root with every
+	# directory's mtime at the restore (1970 before the clock is set), and an mtime order then
+	# rotated the newest archives out. A name without that timestamp is never rotated, and the
+	# archive just written is never removed.
+	for d in $(ls -d /root/pstore/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]*/ 2>/dev/null | sort -r); do
+		if ls "$d"dmesg-ramoops-* >/dev/null 2>&1; then
+			c=$((c + 1)); [ $c -le 50 ] && continue
+		else
+			n=$((n + 1)); [ $n -le 20 ] && continue
+		fi
+		[ "$d" = "$dir/" ] || rm -rf "$d"
 	done
-	rm -f /tmp/pstore.kinds
 }
