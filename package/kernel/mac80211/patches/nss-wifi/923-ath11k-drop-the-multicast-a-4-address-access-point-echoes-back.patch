@@ -1,0 +1,69 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: drop the multicast a 4-address AP echoes back
+
+The access point of a 4-address station sends this side's own multicast
+back to it. The NSS firmware still hands some of these echoes up, as
+frames from an address this side owns: drop a multicast frame that a
+station receives from a source held as an echo, before it reaches the
+bridge.
+
+[Julius: only on a station, and only within the network of the entry]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -2597,6 +2597,16 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+ 	case DP_RX_DECAP_TYPE_NATIVE_WIFI:
+ 		break;
+ 	case DP_RX_DECAP_TYPE_ETHERNET2_DIX:
++	case DP_RX_DECAP_TYPE_8023:
++		/* This side's own multicast, echoed back by the access point
++		 * of a 4-address station.
++		 */
++		if (dev->ieee80211_ptr->iftype == NL80211_IFTYPE_STATION &&
++		    is_multicast_ether_addr(ehdr->h_dest) &&
++		    ath11k_wds_is_echo(priv, dev, ehdr->h_source)) {
++			dev_kfree_skb_any(msdu);
++			return true;
++		}
+ 		if (ehdr->h_proto == cpu_to_be16(ETH_P_PAE))
+ 			break;
+ 		return false;
+--- a/drivers/net/wireless/ath/ath11k/peer.c
++++ b/drivers/net/wireless/ath/ath11k/peer.c
+@@ -630,6 +630,23 @@ static void ath11k_wds_unbar(struct ath1
+ 	spin_unlock_bh(&ar->ab->wds_lock);
+ }
+ 
++/* Whether a group frame under @dev from @addr is one of this side's own. */
++bool ath11k_wds_is_echo(struct ath11k_base *ab, struct net_device *dev,
++			const u8 *addr)
++{
++	struct ath11k_wds *e;
++
++	if (!READ_ONCE(ab->wds_count))
++		return false;
++
++	guard(spinlock_bh)(&ab->wds_lock);
++
++	e = ath11k_wds_find(ab, addr);
++
++	return e && e->want.ast_type == NSS_WIFI_AST_MEC &&
++	       ath11k_wds_same_net(dev, e->ifindex);
++}
++
+ void ath11k_peer_unmap_event(struct ath11k_base *ab, u16 peer_id)
+ {
+ 	struct ath11k_peer *peer;
+--- a/drivers/net/wireless/ath/ath11k/peer.h
++++ b/drivers/net/wireless/ath/ath11k/peer.h
+@@ -44,6 +44,8 @@ bool ath11k_wds_learn(void *priv, struct
+ void ath11k_wds_map_event(struct ath11k_base *ab, u8 vdev_id, u16 peer_id,
+ 			  const u8 *addr, u16 ast_idx);
+ void ath11k_wds_unmap_event(struct ath11k_base *ab, u16 peer_id, const u8 *addr);
++bool ath11k_wds_is_echo(struct ath11k_base *ab, struct net_device *dev,
++			const u8 *addr);
+ void ath11k_wds_work(struct work_struct *work);
+ void ath11k_wds_stop(struct ath11k_base *ab);
+ void ath11k_wds_radio_gone(struct ath11k *ar);
