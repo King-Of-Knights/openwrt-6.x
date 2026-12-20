@@ -1,0 +1,33 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: convert 4-address frames as their receiver would
+
+Under NSS, a frame from a station vdev is converted to 802.3 as if it
+came from an access point. A 4-address frame is one only a station-side
+receiver takes, whichever end sends it: the conversion fails and the
+frame is dropped. Convert it as its receiver would.
+
+The null frame by which mac80211 announces 4-address mode has no payload
+to convert and is still dropped.
+
+[Julius: say what happens to the null frame]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -6908,9 +6908,14 @@ static void ath11k_mac_op_tx(struct ieee
+ 	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
+ 		struct sk_buff *orig = skb;
+ 
++		/* Taken apart as the receiver would. A 4-address frame is
++		 * one only a station-side receiver takes, whichever end
++		 * sends it.
++		 */
+ 		if (!(info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP) &&
+ 		    ieee80211_data_to_8023(skb, hdr->addr1,
+-					   vif->type == NL80211_IFTYPE_STATION ?
++					   vif->type == NL80211_IFTYPE_STATION &&
++					   !ieee80211_has_a4(hdr->frame_control) ?
+ 					   NL80211_IFTYPE_AP :
+ 					   NL80211_IFTYPE_STATION)) {
+ 			ieee80211_free_txskb(ar->hw, skb);
