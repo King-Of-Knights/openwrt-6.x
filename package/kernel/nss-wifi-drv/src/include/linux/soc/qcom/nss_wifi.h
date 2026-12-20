@@ -68,6 +68,47 @@ struct nss_wifi_peer_stats {
 	u32 rx_bytes;
 };
 
+/*
+ * A station in 4-address mode carries the frames of hosts behind its access
+ * point, and the firmware forwards one only for an address it holds as
+ * reached through that peer. It hands up the first frame from an address it
+ * does not hold, and an address of this side that the access point echoed
+ * back, which is held so that the echo is dropped.
+ */
+enum nss_wifi_wds_kind {
+	NSS_WIFI_WDS_SA,	/* a source behind peer_id */
+	NSS_WIFI_WDS_MEC,	/* an echo of this side's addr */
+};
+
+struct nss_wifi_wds_learn {
+	u16 peer_id;
+	u8 kind;		/* enum nss_wifi_wds_kind */
+	bool sa_valid;		/* the hardware already had an entry */
+	bool addr4;		/* from a 4-address frame */
+	u8 addr[ETH_ALEN];
+};
+
+/* Address search table entry types, as the firmwares number them. */
+#define NSS_WIFI_AST_WDS	3
+#define NSS_WIFI_AST_MEC	4
+
+enum nss_wifi_wds_cmd {
+	NSS_WIFI_WDS_ADD,
+	NSS_WIFI_WDS_UPDATE,
+	NSS_WIFI_WDS_DEL,
+	NSS_WIFI_WDS_MAP,	/* the hardware index the WLAN firmware gave */
+};
+
+struct nss_wifi_wds {
+	u8 addr[ETH_ALEN];
+	u8 peer_mac[ETH_ALEN];	/* the next hop; this side's own for an echo */
+	u16 peer_id;
+	u16 ast_idx;
+	u16 vdev_id;
+	u8 pdev_id;
+	u8 ast_type;		/* NSS_WIFI_AST_* */
+};
+
 struct nss_wifi_soc {
 	u32 dev_base;
 	u32 shadow_rd;
@@ -123,6 +164,13 @@ struct nss_wifi_soc {
 	 */
 	void (*peer_stats)(void *priv, u16 peer_id,
 			   const struct nss_wifi_peer_stats *st);
+
+	/* An address to hold for a 4-address peer, or for an echo. Called
+	 * from softirq, may not sleep. Returns true for an address whose
+	 * frame is not to be delivered.
+	 */
+	bool (*wds_learn)(void *priv, struct net_device *dev,
+			  const struct nss_wifi_wds_learn *l);
 };
 
 /*
@@ -202,6 +250,8 @@ int nss_wifi_mesh_register(int soc, struct net_device *dev, u8 radio,
 int nss_wifi_mesh_path(int if_num, enum nss_wifi_mesh_cmd cmd,
 		       const struct nss_wifi_mesh_path *p);
 int nss_wifi_mesh_config(int if_num, u8 ttl, u32 refresh_ms, bool forward);
+int nss_wifi_wds(int soc, enum nss_wifi_wds_cmd cmd,
+		 const struct nss_wifi_wds *w);
 #else
 static inline int nss_wifi_soc_register(const struct nss_wifi_soc *soc)
 {
@@ -295,6 +345,12 @@ static inline int nss_wifi_mesh_path(int if_num, enum nss_wifi_mesh_cmd cmd,
 
 static inline int nss_wifi_mesh_config(int if_num, u8 ttl, u32 refresh_ms,
 				       bool forward)
+{
+	return -EOPNOTSUPP;
+}
+
+static inline int nss_wifi_wds(int soc, enum nss_wifi_wds_cmd cmd,
+			       const struct nss_wifi_wds *w)
 {
 	return -EOPNOTSUPP;
 }

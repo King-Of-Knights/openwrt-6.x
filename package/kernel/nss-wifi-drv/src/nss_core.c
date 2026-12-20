@@ -1314,6 +1314,8 @@ static int nss_rx_show(struct seq_file *s, void *unused)
 		   atomic64_read(&core->rx_desync));
 	seq_printf(s, "tx returned twice: %llu\n", core->tx_dup);
 
+	nss_wifili_ext_print(s);
+
 	for (i = 0; i < core->ext_seen; i++) {
 		const struct nss_ext_seen *e = &core->ext[i];
 		int w;

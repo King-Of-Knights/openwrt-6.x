@@ -132,6 +132,19 @@ static void nss_ext_take(struct nss_core *core, const struct n2h_descriptor *des
 		e->word[i] = ((const u32 *)(skb->head + desc->payload_offs))[i];
 }
 
+static void nss_eth_deliver(struct napi_struct *napi, u32 if_num,
+			    struct net_device *dev, struct sk_buff *skb)
+{
+	unsigned int len = skb->len;
+
+	skb->protocol = eth_type_trans(skb, dev);
+	if (skb->pkt_type == PACKET_MULTICAST)
+		nss_wifili_me_snoop(if_num, skb);
+
+	dev_sw_netstats_rx_add(dev, len);
+	napi_gro_receive(napi, skb);
+}
+
 /* Hand up a frame the firmware exceptioned.
  *
  * The offset and length come from the other side, so they are checked against
@@ -166,14 +179,47 @@ static bool nss_data_recv(struct nss_core *core, struct napi_struct *napi,
 	if (nss_wifili_rx_80211(desc->interface_num, dev, skb, napi))
 		return true;
 
-	skb->protocol = eth_type_trans(skb, dev);
-	if (skb->pkt_type == PACKET_MULTICAST)
-		nss_wifili_me_snoop(desc->interface_num, skb);
-
-	dev_sw_netstats_rx_add(dev, desc->payload_len);
-	napi_gro_receive(napi, skb);
+	nss_eth_deliver(napi, desc->interface_num, dev, skb);
 
 	return true;
+}
+
+/* A buffer a vdev handed up with metadata in front of the payload. Once it is
+ * known to be a vdev's it is this function's, whatever the metadata says:
+ * one it has no use for is recorded and dropped here.
+ */
+static bool nss_vdev_ext_recv(struct nss_core *core, struct napi_struct *napi,
+			      const struct n2h_descriptor *desc,
+			      struct sk_buff *skb)
+{
+	u32 end = (u32)desc->payload_offs + desc->payload_len;
+	u32 md = NSS_WIFI_VDEV_WDS_METADATA_END;
+	struct net_device *dev;
+
+	if (desc->buffer_type != NSS_N2H_BUFFER_PACKET_EXT ||
+	    !nss_wifili_vdev_is(desc->interface_num))
+		return false;
+
+	dev = rcu_dereference_bh(core->iface[desc->interface_num]);
+	if (!dev || end > NSS_EMPTY_BUFFER_ALLOC || desc->payload_offs < md)
+		return false;
+
+	dma_unmap_single(core->dev, desc->buffer,
+			 NSS_EMPTY_BUFFER_ALLOC, DMA_FROM_DEVICE);
+	skb_reserve(skb, desc->payload_offs);
+	skb_put(skb, desc->payload_len);
+
+	switch (nss_wifili_vdev_ext(desc->interface_num, dev, skb)) {
+	case NSS_WIFILI_EXT_DELIVER:
+		nss_eth_deliver(napi, desc->interface_num, dev, skb);
+		return true;
+	case NSS_WIFILI_EXT_UNKNOWN:
+		nss_ext_take(core, desc, skb);
+		fallthrough;
+	default:
+		dev_kfree_skb_any(skb);
+		return true;
+	}
 }
 
 /* Hand on a message the firmware sent unasked.
@@ -821,6 +867,7 @@ static int nss_poll_n2h(struct napi_struct *napi, int budget)
 				if (nss_redir_recv(core, desc, skb) ||
 				    nss_xlat_recv(core, desc, skb) ||
 				    nss_mesh_recv(core, napi, desc, skb) ||
+				    nss_vdev_ext_recv(core, napi, desc, skb) ||
 				    nss_data_recv(core, napi, desc, skb))
 					goto next;
 				dma_unmap_single(core->dev, NSS_SKB_CB(skb)->dma,

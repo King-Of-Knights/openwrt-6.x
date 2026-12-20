@@ -523,6 +523,16 @@ bool nss_wifili_is_soc(u32 if_num);
 void nss_wifili_me_snoop(u32 if_num, struct sk_buff *skb);
 bool nss_wifili_rx_80211(u32 if_num, struct net_device *dev,
 			 struct sk_buff *skb, struct napi_struct *napi);
+enum nss_wifili_ext {
+	NSS_WIFILI_EXT_DELIVER,
+	NSS_WIFILI_EXT_TAKEN,
+	NSS_WIFILI_EXT_UNKNOWN,
+};
+
+enum nss_wifili_ext nss_wifili_vdev_ext(u32 if_num, struct net_device *dev,
+					struct sk_buff *skb);
+bool nss_wifili_vdev_is(u32 if_num);
+void nss_wifili_ext_print(struct seq_file *s);
 void nss_wifili_me_print(struct seq_file *s);
 void nss_wifili_me_exit(void);
 int nss_wifili_vdev_msg(struct nss_core *core, int if_num, u32 type,

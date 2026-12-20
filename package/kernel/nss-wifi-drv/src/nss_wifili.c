@@ -24,6 +24,8 @@
 #include <linux/igmp.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
+#include <linux/swab.h>
+#include <linux/unaligned.h>
 #include <linux/workqueue.h>
 #include <net/addrconf.h>
 #include <net/if_inet6.h>
@@ -316,6 +318,7 @@ void nss_wifi_soc_unregister(int id)
 	WRITE_ONCE(soc->desc.link_desc_return, NULL);
 	WRITE_ONCE(soc->desc.rx_80211, NULL);
 	WRITE_ONCE(soc->desc.peer_stats, NULL);
+	WRITE_ONCE(soc->desc.wds_learn, NULL);
 	soc->used = false;
 	soc->pdevs = 0;
 
@@ -2000,6 +2003,135 @@ bool nss_wifili_rx_80211(u32 if_num, struct net_device *dev,
 
 	return rx && rx(soc->desc.priv, dev, skb, napi);
 }
+
+bool nss_wifili_vdev_is(u32 if_num)
+{
+	return if_num < NSS_INTERFACE_MAX && test_bit(if_num, nss_wifili_vdev_on);
+}
+
+/* What the vdevs handed up with metadata in front, by its type. */
+static u64 nss_wifili_ext_seen[NSS_WIFI_VDEV_EXT_DATA_PKT_TYPE_MAX];
+
+/* From the receive poll, for a buffer a vdev handed up with metadata in front
+ * and its payload at skb->data. A frame from an address the firmware does not
+ * hold is told to the WLAN driver, which may take it, and otherwise delivered;
+ * an echo report carries only the echoed address and is consumed.
+ */
+enum nss_wifili_ext nss_wifili_vdev_ext(u32 if_num, struct net_device *dev,
+					struct sk_buff *skb)
+{
+	bool (*learn)(void *priv, struct net_device *dev,
+		      const struct nss_wifi_wds_learn *l);
+	const struct nss_wifi_vdev_per_packet_metadata *md;
+	struct nss_wifi_wds_learn l = {};
+	struct nss_wifili_soc *soc;
+	const u8 *d = skb->data;
+	u32 lo;
+	u16 hi;
+
+	if (skb_headroom(skb) < NSS_WIFI_VDEV_WDS_METADATA_END)
+		return NSS_WIFILI_EXT_UNKNOWN;
+
+	md = (const void *)(skb->head + NSS_WIFI_VDEV_PER_PACKET_METADATA_OFFSET);
+	if (md->pkt_type < ARRAY_SIZE(nss_wifili_ext_seen))
+		nss_wifili_ext_seen[md->pkt_type]++;
+
+	if (md->pkt_type == NSS_WIFI_VDEV_EXT_DATA_PKT_TYPE_MCBC_RX)
+		return skb->len < ETH_HLEN ? NSS_WIFILI_EXT_UNKNOWN :
+					     NSS_WIFILI_EXT_DELIVER;
+	if (md->pkt_type != NSS_WIFI_VDEV_EXT_DATA_PKT_TYPE_WDS_LEARN)
+		return NSS_WIFILI_EXT_UNKNOWN;
+
+	soc = READ_ONCE(nss_wifili_vdev_soc[if_num]);
+	learn = soc ? READ_ONCE(soc->desc.wds_learn) : NULL;
+	l.peer_id = md->wds.peer_id;
+	l.sa_valid = md->wds.is_sa_valid;
+
+	switch (md->wds.wds_type) {
+	case NSS_WIFI_VDEV_WDS_TYPE_MEC:
+		/* The echoed address follows a word, as two byte-swapped
+		 * words: the low four bytes, then the high two.
+		 */
+		if (skb->len < 10)
+			return NSS_WIFILI_EXT_UNKNOWN;
+		lo = swab32(get_unaligned((const u32 *)(d + 4)));
+		hi = swab16(get_unaligned((const u16 *)(d + 8)));
+		memcpy(l.addr, &hi, sizeof(hi));
+		memcpy(l.addr + sizeof(hi), &lo, sizeof(lo));
+		l.kind = NSS_WIFI_WDS_MEC;
+		if (learn && is_valid_ether_addr(l.addr))
+			learn(soc->desc.priv, dev, &l);
+		return NSS_WIFILI_EXT_TAKEN;
+	case NSS_WIFI_VDEV_WDS_TYPE_RX:
+		if (skb->len < ETH_HLEN)
+			return NSS_WIFILI_EXT_UNKNOWN;
+		ether_addr_copy(l.addr, ((const struct ethhdr *)d)->h_source);
+		l.kind = NSS_WIFI_WDS_SA;
+		l.addr4 = md->wds.addr4_valid;
+		if (learn && learn(soc->desc.priv, dev, &l))
+			return NSS_WIFILI_EXT_TAKEN;
+		return NSS_WIFILI_EXT_DELIVER;
+	default:
+		return NSS_WIFILI_EXT_UNKNOWN;
+	}
+}
+
+void nss_wifili_ext_print(struct seq_file *s)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(nss_wifili_ext_seen); i++)
+		if (nss_wifili_ext_seen[i])
+			seq_printf(s, "vdev ext type %d: %llu\n", i,
+				   nss_wifili_ext_seen[i]);
+}
+
+/* Enter, move or drop an address reached through a peer, or give the firmware
+ * the hardware index the WLAN firmware assigned it.
+ */
+int nss_wifi_wds(int id, enum nss_wifi_wds_cmd cmd,
+		 const struct nss_wifi_wds *w)
+{
+	static const u32 type[] = {
+		[NSS_WIFI_WDS_ADD] = NSS_WIFILI_WDS_PEER_ADD_MSG,
+		[NSS_WIFI_WDS_UPDATE] = NSS_WIFILI_WDS_PEER_UPDATE_MSG,
+		[NSS_WIFI_WDS_DEL] = NSS_WIFILI_WDS_PEER_DEL_MSG,
+		[NSS_WIFI_WDS_MAP] = NSS_WIFILI_WDS_PEER_MAP_MSG,
+	};
+	struct nss_wifili_wds_peer_map_msg map = {};
+	struct nss_wifili_wds_peer_msg pm = {};
+	struct nss_wifili_soc *soc;
+	struct nss_core *core;
+
+	if (cmd >= ARRAY_SIZE(type))
+		return -EINVAL;
+
+	guard(mutex)(&nss_wifili_lock);
+
+	soc = nss_wifili_soc_get(id);
+	core = nss_wifili_core;
+	if (!core || !soc || !soc->started)
+		return -EAGAIN;
+
+	if (cmd == NSS_WIFI_WDS_MAP) {
+		ether_addr_copy(map.dest_mac, w->addr);
+		map.peer_id = w->ast_type == NSS_WIFI_AST_MEC ?
+			      NSS_WIFILI_MEC_PEER_ID : w->peer_id;
+		map.ast_idx = w->ast_idx;
+		map.vdev_id = w->vdev_id;
+		return nss_wifili_soc_msg(core, soc, type[cmd], &map,
+					  sizeof(map));
+	}
+
+	ether_addr_copy(pm.dest_mac, w->addr);
+	ether_addr_copy(pm.peer_mac, w->peer_mac);
+	pm.ast_type = cmd == NSS_WIFI_WDS_DEL ? 0 : w->ast_type;
+	pm.pdev_id = w->pdev_id;
+	pm.peer_id = w->peer_id;
+
+	return nss_wifili_soc_msg(core, soc, type[cmd], &pm, sizeof(pm));
+}
+EXPORT_SYMBOL_GPL(nss_wifi_wds);
 
 /* From the receive poll, for a multicast frame a vdev handed up. */
 void nss_wifili_me_snoop(u32 if_num, struct sk_buff *skb)
