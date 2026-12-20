@@ -1,0 +1,903 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: carry the hosts behind a 4-address AP through NSS
+
+A station in 4-address mode reaches the hosts behind its access point
+only for addresses both firmwares hold as reached through that peer.
+Enter each source the NSS firmware hands up with both, the WLAN firmware
+through WMI and the NSS firmware through nss_wifi_wds(), and give the NSS
+firmware the hardware index the WLAN firmware maps it to over HTT. An
+address of this side that the access point echoes back is entered the
+same way, as an echo.
+
+Learning happens in softirq and the firmware commands sleep. An entry
+records what both firmwares are to hold and what each was told, and a
+worker closes the difference: however often an address moves meanwhile,
+it ends where it was heard last. An entry stays until the WLAN firmware
+confirms that it dropped it, as its unmap would otherwise be taken for
+that of a newer one.
+
+An address is withdrawn before a peer is created with it, because the
+WLAN firmware asserts on an address it holds twice. The same address on
+another bridge or VLAN is another host and does not move the entry.
+
+At most 512 learned addresses per device, looked up linearly. Entries go
+with their peer, its 4-address mode, their radio and the device.
+
+[Julius: keep the state per entry instead of queueing commands, drop the
+ hosts of a peer that leaves 4-address mode]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/core.c
++++ b/drivers/net/wireless/ath/ath11k/core.c
+@@ -12,6 +12,7 @@
+ #include <linux/of.h>
+ 
+ #include "core.h"
++#include "peer.h"
+ #include "dp_tx.h"
+ #include "dp_rx.h"
+ #include "debug.h"
+@@ -2935,6 +2936,7 @@ EXPORT_SYMBOL(ath11k_core_init);
+ void ath11k_core_deinit(struct ath11k_base *ab)
+ {
+ 	cancel_work_sync(&ab->nss_reset_work);
++	ath11k_wds_stop(ab);
+ 
+ 	mutex_lock(&ab->core_lock);
+ 
+@@ -2952,6 +2954,7 @@ EXPORT_SYMBOL(ath11k_core_deinit);
+ 
+ void ath11k_core_free(struct ath11k_base *ab)
+ {
++	ath11k_wds_stop(ab);
+ 	destroy_workqueue(ab->workqueue_aux);
+ 	destroy_workqueue(ab->workqueue);
+ 
+@@ -3000,6 +3003,9 @@ struct ath11k_base *ath11k_core_alloc(st
+ 	ab->dev = dev;
+ 	ab->nss_soc = -1;
+ 	INIT_WORK(&ab->nss_reset_work, ath11k_nss_reset_work);
++	spin_lock_init(&ab->wds_lock);
++	INIT_LIST_HEAD(&ab->wds);
++	INIT_WORK(&ab->wds_work, ath11k_wds_work);
+ 	ab->hif.bus = bus;
+ 
+ 	return ab;
+--- a/drivers/net/wireless/ath/ath11k/core.h
++++ b/drivers/net/wireless/ath/ath11k/core.h
+@@ -976,6 +976,16 @@ struct ath11k_base {
+ 	struct work_struct nss_reset_work;
+ 	bool nss_stop;
+ 	bool nss_held;
++	/* Addresses behind 4-address peers and echoes of this side's.
++	 * wds_lock nests in base_lock.
++	 */
++	spinlock_t wds_lock;
++	struct list_head wds;
++	struct work_struct wds_work;
++	u32 wds_count;
++	bool wds_stopped;
++	/* The address each radio is creating a peer for. */
++	u8 wds_bar[MAX_RADIOS][ETH_ALEN];
+ 	/* HW channel counters frequency value in hertz common to all MACs */
+ 	u32 cc_freq_hz;
+ 
+--- a/drivers/net/wireless/ath/ath11k/dp.c
++++ b/drivers/net/wireless/ath/ath11k/dp.c
+@@ -1091,6 +1091,7 @@ static void ath11k_nss_wifi_describe(str
+ 	soc->link_desc_return = ath11k_nss_link_desc_return;
+ 	soc->rx_80211 = ath11k_dp_rx_nss_80211;
+ 	soc->peer_stats = ath11k_nss_peer_stats;
++	soc->wds_learn = ath11k_wds_learn;
+ 
+ 	for (i = 0; i < soc->num_tcl; i++) {
+ 		ath11k_nss_wifi_ring(&soc->tcl[i], ab,
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -1752,15 +1752,26 @@ void ath11k_dp_htt_htc_t2h_msg_handler(s
+ 				       resp->peer_map_ev.info1);
+ 		/* An address reached through the peer, not a peer. */
+ 		if (FIELD_GET(HTT_T2H_PEER_MAP_INFO2_NEXT_HOP_M,
+-			      resp->peer_map_ev.info2))
++			      resp->peer_map_ev.info2)) {
++			ath11k_wds_map_event(ab, vdev_id, peer_id, mac_addr,
++					     hw_peer_id);
+ 			break;
++		}
+ 		ath11k_peer_map_event(ab, vdev_id, peer_id, mac_addr, ast_hash,
+ 				      hw_peer_id);
+ 		break;
+ 	case HTT_T2H_MSG_TYPE_PEER_UNMAP2:
+ 		if (FIELD_GET(HTT_T2H_PEER_MAP_INFO1_NEXT_HOP_M,
+-			      resp->peer_unmap_ev.info1))
++			      resp->peer_unmap_ev.info1)) {
++			peer_mac_h16 = FIELD_GET(HTT_T2H_PEER_UNMAP_INFO1_MAC_ADDR_H16,
++						 resp->peer_unmap_ev.info1);
++			ath11k_dp_get_mac_addr(resp->peer_unmap_ev.mac_addr_l32,
++					       peer_mac_h16, mac_addr);
++			peer_id = FIELD_GET(HTT_T2H_PEER_UNMAP_INFO_PEER_ID,
++					    resp->peer_unmap_ev.info);
++			ath11k_wds_unmap_event(ab, peer_id, mac_addr);
+ 			break;
++		}
+ 		fallthrough;
+ 	case HTT_T2H_MSG_TYPE_PEER_UNMAP:
+ 		peer_id = FIELD_GET(HTT_T2H_PEER_UNMAP_INFO_PEER_ID,
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -910,6 +910,7 @@ void ath11k_mac_peer_cleanup_all(struct
+ 	}
+ 	spin_unlock_bh(&ab->base_lock);
+ 	mutex_unlock(&ab->tbl_mtx_lock);
++	ath11k_wds_radio_gone(ar);
+ 
+ 	ar->num_peers = 0;
+ 	ar->num_stations = 0;
+@@ -5498,6 +5499,7 @@ static void ath11k_mac_op_sta_set_4addr(
+ 	struct ath11k *ar = hw->priv;
+ 	struct ath11k_vif *arvif = ath11k_vif_to_arvif(vif);
+ 	struct ath11k_sta *arsta = ath11k_sta_to_arsta(sta);
++	struct ath11k_peer *peer;
+ 	int ret;
+ 
+ 	mutex_lock(&ar->conf_mutex);
+@@ -5517,6 +5519,14 @@ static void ath11k_mac_op_sta_set_4addr(
+ 		ath11k_warn(ar->ab, "failed to set peer %pM 4addr capability: %d\n",
+ 			    sta->addr, ret);
+ 
++	if (ar->ab->nss_offload && !enabled) {
++		spin_lock_bh(&ar->ab->base_lock);
++		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
++		if (peer)
++			ath11k_wds_peer_left(ar->ab, peer->peer_id);
++		spin_unlock_bh(&ar->ab->base_lock);
++	}
++
+ out:
+ 	mutex_unlock(&ar->conf_mutex);
+ }
+@@ -11535,6 +11545,7 @@ void ath11k_mac_destroy(struct ath11k_ba
+ 			continue;
+ 
+ 		ath11k_fw_stats_free(&ar->fw_stats);
++		ath11k_wds_radio_gone(ar);
+ 		ieee80211_free_hw(ar->hw);
+ 		pdev->ar = NULL;
+ 	}
+--- a/drivers/net/wireless/ath/ath11k/peer.c
++++ b/drivers/net/wireless/ath/ath11k/peer.c
+@@ -6,6 +6,7 @@
+ 
+ #include "core.h"
+ 
++#include <linux/if_bridge.h>
+ #include <linux/soc/qcom/nss_wifi.h>
+ #include "peer.h"
+ #include "debug.h"
+@@ -95,6 +96,540 @@ struct ath11k_peer *ath11k_peer_find_by_
+ 	return NULL;
+ }
+ 
++/* Addresses behind a 4-address peer, under the NSS firmware.
++ *
++ * A station in 4-address mode carries the frames of the hosts behind its
++ * access point, and both firmwares forward one only for an address they hold
++ * as reached through that peer. The NSS firmware hands up the first frame
++ * from an address it does not hold; the address is entered with it and with
++ * the WLAN firmware, which maps it back over HTT with the hardware index the
++ * NSS firmware is then told. A frame of this side that the access point
++ * echoes back is entered the same way, as an echo, so that it is dropped.
++ *
++ * Learning happens in softirq and telling the firmwares sleeps, so an entry
++ * says what both are to hold and a worker brings them there. Only the worker
++ * takes an entry off the list, once neither holds it.
++ */
++#define ATH11K_WDS_MAX		512
++/* What the WLAN firmware maps an address to that it could not enter. */
++#define ATH11K_WDS_NO_AST	0xffff
++
++struct ath11k_wds {
++	struct list_head list;
++	/* What both are to hold, and what each was told: nothing while
++	 * ast_type is 0. nss is the worker's own.
++	 */
++	struct nss_wifi_wds want;
++	struct nss_wifi_wds nss;
++	struct nss_wifi_wds wlan;
++	/* The network device its peer's frames arrive under. */
++	int ifindex;
++	bool pending;
++	/* The WLAN firmware was told to drop it and has not confirmed yet:
++	 * its unmap would take an entry made meanwhile for this one.
++	 */
++	bool removing;
++};
++
++static struct ath11k_wds *ath11k_wds_find(struct ath11k_base *ab,
++					  const u8 *addr)
++{
++	struct ath11k_wds *e;
++
++	lockdep_assert_held(&ab->wds_lock);
++
++	list_for_each_entry(e, &ab->wds, list)
++		if (ether_addr_equal(e->want.addr, addr))
++			return e;
++
++	return NULL;
++}
++
++static void ath11k_wds_queue(struct ath11k_base *ab, struct ath11k_wds *e)
++{
++	lockdep_assert_held(&ab->wds_lock);
++
++	e->pending = true;
++	if (!ab->wds_stopped)
++		queue_work(system_dfl_wq, &ab->wds_work);
++}
++
++static struct ath11k_wds *ath11k_wds_next(struct ath11k_base *ab,
++					  struct nss_wifi_wds *w)
++{
++	struct ath11k_wds *e;
++
++	guard(spinlock_bh)(&ab->wds_lock);
++
++	list_for_each_entry(e, &ab->wds, list) {
++		if (!e->pending)
++			continue;
++		e->pending = false;
++		*w = e->want;
++		return e;
++	}
++
++	return NULL;
++}
++
++static int ath11k_wds_nss_cmd(struct ath11k_base *ab, enum nss_wifi_wds_cmd cmd,
++			      const struct nss_wifi_wds *w)
++{
++	int ret = nss_wifi_wds(ab->nss_soc, cmd, w);
++
++	ath11k_dbg(ab, ATH11K_DBG_MAC,
++		   "wds %d type %d %pM via %pM peer %d ast %d: %d\n",
++		   cmd, w->ast_type, w->addr, w->peer_mac, w->peer_id,
++		   w->ast_idx, ret);
++
++	return ret;
++}
++
++static int ath11k_wds_tell_nss(struct ath11k_base *ab, struct ath11k_wds *e,
++			       const struct nss_wifi_wds *w)
++{
++	u16 ast_idx = e->nss.ast_idx;
++	bool held = e->nss.ast_type;
++	int ret;
++
++	/* The NSS firmware does not move every entry it holds: one it refuses
++	 * to is entered afresh behind its new peer.
++	 */
++	if (held && (e->nss.ast_type != w->ast_type ||
++		     (e->nss.peer_id != w->peer_id &&
++		      ath11k_wds_nss_cmd(ab, NSS_WIFI_WDS_UPDATE, w)))) {
++		ath11k_wds_nss_cmd(ab, NSS_WIFI_WDS_DEL, &e->nss);
++		e->nss.ast_type = 0;
++		held = false;
++	}
++	if (!w->ast_type)
++		return 0;
++
++	if (!held) {
++		ret = ath11k_wds_nss_cmd(ab, NSS_WIFI_WDS_ADD, w);
++		if (ret) {
++			/* -EAGAIN: the instance stopped, and its table with it. */
++			if (ret != -EAGAIN)
++				ath11k_warn(ab, "NSS firmware refused %pM behind %pM: %d\n",
++					    w->addr, w->peer_mac, ret);
++			return ret;
++		}
++		ast_idx = ATH11K_WDS_NO_AST;
++	}
++
++	/* The firmware refuses the index of an echo, and one it held before,
++	 * and uses the entry all the same.
++	 */
++	if (w->ast_idx != ATH11K_WDS_NO_AST && w->ast_idx != ast_idx)
++		ath11k_wds_nss_cmd(ab, NSS_WIFI_WDS_MAP, w);
++	e->nss = *w;
++
++	return 0;
++}
++
++static int ath11k_wds_wmi_cmd(struct ath11k_base *ab,
++			      const struct nss_wifi_wds *old,
++			      const struct nss_wifi_wds *w)
++{
++	const struct nss_wifi_wds *at = w->ast_type ? w : old;
++	struct ath11k *ar;
++
++	if (w->ast_type && old->ast_type == w->ast_type &&
++	    old->peer_id == w->peer_id)
++		return 0;
++
++	rcu_read_lock();
++	ar = ath11k_mac_get_ar_by_vdev_id(ab, at->vdev_id);
++	rcu_read_unlock();
++	if (!ar)
++		return -ENODEV;
++
++	if (!w->ast_type)
++		return ath11k_wmi_send_wds_remove_cmd(ar, old->addr,
++						      old->vdev_id);
++
++	return ath11k_wmi_send_wds_entry_cmd(ar, w->peer_mac, w->addr,
++					     w->vdev_id, !old->ast_type);
++}
++
++/* Bring the WLAN firmware to @w, or take the entry out of it when the NSS
++ * firmware refused it: a host only one of them holds is not forwarded, and is
++ * not learnt again either.
++ */
++static void ath11k_wds_tell_wlan(struct ath11k_base *ab, struct ath11k_wds *e,
++				 struct nss_wifi_wds *w, bool refused)
++{
++	struct nss_wifi_wds old;
++	int ret;
++
++	spin_lock_bh(&ab->wds_lock);
++	if (refused) {
++		w->ast_type = 0;
++		if (!e->pending)
++			e->want.ast_type = 0;
++	}
++	old = e->wlan;
++	/* Wanted otherwise by now, which the next pass sees to. */
++	if (e->pending && (w->ast_type || e->want.ast_type))
++		goto out;
++	if (w->ast_type)
++		e->wlan = *w;
++	else if (old.ast_type && !e->removing)
++		e->removing = true;
++	else
++		goto out;
++	spin_unlock_bh(&ab->wds_lock);
++
++	ret = ath11k_wds_wmi_cmd(ab, &old, w);
++
++	spin_lock_bh(&ab->wds_lock);
++	if (ret && w->ast_type) {
++		e->wlan = old;
++		if (!e->pending)
++			e->want.ast_type = 0;
++		e->pending = true;
++	} else if (!w->ast_type &&
++		   (ret || e->want.ast_idx == ATH11K_WDS_NO_AST)) {
++		/* Never mapped, so no unmap comes. */
++		e->wlan.ast_type = 0;
++		e->removing = false;
++	}
++out:
++	if (e->pending || e->want.ast_type || e->wlan.ast_type) {
++		list_move_tail(&e->list, &ab->wds);
++	} else {
++		list_del(&e->list);
++		kfree(e);
++		WRITE_ONCE(ab->wds_count, ab->wds_count - 1);
++	}
++	spin_unlock_bh(&ab->wds_lock);
++}
++
++/* One pass sees to every entry that was pending when it began, the last one
++ * seen to going last: an address that changes all the time neither holds up
++ * the others nor whoever waits for the pass.
++ */
++void ath11k_wds_work(struct work_struct *work)
++{
++	struct ath11k_base *ab = container_of(work, struct ath11k_base, wds_work);
++	u32 n = READ_ONCE(ab->wds_count);
++	struct nss_wifi_wds w;
++	struct ath11k_wds *e;
++
++	while ((e = ath11k_wds_next(ab, &w))) {
++		if (!n--) {
++			spin_lock_bh(&ab->wds_lock);
++			ath11k_wds_queue(ab, e);
++			spin_unlock_bh(&ab->wds_lock);
++			return;
++		}
++		ath11k_wds_tell_wlan(ab, e, &w, ath11k_wds_tell_nss(ab, e, &w));
++	}
++}
++
++/* Before the device goes: nothing is learnt or told the firmwares after. */
++void ath11k_wds_stop(struct ath11k_base *ab)
++{
++	struct ath11k_wds *e, *tmp;
++
++	spin_lock_bh(&ab->wds_lock);
++	ab->wds_stopped = true;
++	spin_unlock_bh(&ab->wds_lock);
++
++	cancel_work_sync(&ab->wds_work);
++
++	spin_lock_bh(&ab->wds_lock);
++	list_for_each_entry_safe(e, tmp, &ab->wds, list) {
++		list_del(&e->list);
++		kfree(e);
++	}
++	WRITE_ONCE(ab->wds_count, 0);
++	spin_unlock_bh(&ab->wds_lock);
++}
++
++static bool ath11k_wds_barred(struct ath11k_base *ab, const u8 *addr)
++{
++	int i;
++
++	lockdep_assert_held(&ab->wds_lock);
++
++	for (i = 0; i < ARRAY_SIZE(ab->wds_bar); i++)
++		if (ether_addr_equal(ab->wds_bar[i], addr))
++			return true;
++
++	return false;
++}
++
++/* A host is known by its address on one network only: the same address on
++ * another is another host, and a frame there does not move this one.
++ */
++static bool ath11k_wds_same_net(struct net_device *dev, int ifindex)
++{
++	u16 pvid = 0, old_pvid = 0;
++	struct net_device *old, *br;
++
++	if (dev->ifindex == ifindex)
++		return true;
++
++	guard(rcu)();
++
++	old = dev_get_by_index_rcu(dev_net(dev), ifindex);
++	if (!old)
++		return true;
++
++	br = netdev_master_upper_dev_get_rcu(dev);
++	if (!br || br != netdev_master_upper_dev_get_rcu(old))
++		return false;
++	if (!netif_is_bridge_master(br) || !br_vlan_enabled(br))
++		return true;
++
++	br_vlan_get_pvid_rcu(dev, &pvid);
++	br_vlan_get_pvid_rcu(old, &old_pvid);
++
++	return pvid == old_pvid;
++}
++
++/* Enter @addr as reached through @peer, whose frames arrive under @dev, or move
++ * it there. The peer takes its entries with it when it goes, so base_lock is
++ * held from finding it.
++ */
++static void ath11k_wds_enter(struct ath11k_base *ab, struct net_device *dev,
++			     const struct ath11k_vif *arvif,
++			     const struct ath11k_peer *peer, const u8 *addr,
++			     u8 type)
++{
++	struct ath11k_wds *e;
++
++	lockdep_assert_held(&ab->base_lock);
++
++	/* A peer of this device, such as a station of its access point that
++	 * the access point upstream echoes back, takes no second entry: the
++	 * WLAN firmware asserts on an address it holds twice.
++	 */
++	if (ath11k_peer_find_by_addr(ab, addr))
++		return;
++
++	guard(spinlock)(&ab->wds_lock);
++
++	if (ab->wds_stopped || ath11k_wds_barred(ab, addr))
++		return;
++
++	e = ath11k_wds_find(ab, addr);
++	if (e) {
++		if (e->want.ast_type && !ath11k_wds_same_net(dev, e->ifindex))
++			return;
++		if (e->removing || (e->want.ast_type == type &&
++				    e->want.peer_id == peer->peer_id))
++			return;
++	} else {
++		if (ab->wds_count >= ATH11K_WDS_MAX) {
++			ath11k_warn(ab, "no room to hold %pM behind %pM\n",
++				    addr, peer->addr);
++			return;
++		}
++
++		e = kzalloc(sizeof(*e), GFP_ATOMIC);
++		if (!e)
++			return;
++		ether_addr_copy(e->want.addr, addr);
++		e->want.ast_idx = ATH11K_WDS_NO_AST;
++		list_add_tail(&e->list, &ab->wds);
++		WRITE_ONCE(ab->wds_count, ab->wds_count + 1);
++	}
++
++	/* An echo is held against this side's own address. */
++	ether_addr_copy(e->want.peer_mac,
++			type == NSS_WIFI_AST_MEC ? dev->dev_addr : peer->addr);
++	e->want.peer_id = peer->peer_id;
++	e->want.vdev_id = arvif->vdev_id;
++	e->want.pdev_id = arvif->ar->pdev->pdev_id;
++	e->want.ast_type = type;
++	e->ifindex = dev->ifindex;
++	ath11k_wds_queue(ab, e);
++}
++
++bool ath11k_wds_learn(void *priv, struct net_device *dev,
++		      const struct nss_wifi_wds_learn *l)
++{
++	struct ath11k_base *ab = priv;
++	struct wireless_dev *wdev = dev->ieee80211_ptr;
++	struct ath11k_vif *arvif;
++	struct ieee80211_vif *vif;
++	struct ath11k_peer *peer;
++
++	vif = wdev ? wdev_to_ieee80211_vif(wdev) : NULL;
++	if (!vif || vif->type != NL80211_IFTYPE_STATION || !wdev->use_4addr ||
++	    !is_valid_ether_addr(l->addr))
++		return false;
++	arvif = ath11k_vif_to_arvif(vif);
++
++	if (l->kind == NSS_WIFI_WDS_SA && !l->addr4)
++		return false;
++	if (l->kind == NSS_WIFI_WDS_MEC && ether_addr_equal(l->addr, dev->dev_addr))
++		return false;
++
++	guard(spinlock_bh)(&ab->base_lock);
++
++	/* A station's only peer is its access point. */
++	list_for_each_entry(peer, &ab->peers, list) {
++		if (peer->vdev_id != arvif->vdev_id)
++			continue;
++		/* wdev->use_4addr is cleared only after the station's mode */
++		if (!peer->sta || !ath11k_sta_to_arsta(peer->sta)->use_4addr_set)
++			break;
++		ath11k_wds_enter(ab, dev, arvif, peer, l->addr,
++				 l->kind == NSS_WIFI_WDS_MEC ?
++					NSS_WIFI_AST_MEC : NSS_WIFI_AST_WDS);
++		break;
++	}
++
++	return false;
++}
++
++/* The WLAN firmware no longer holds @e. */
++static void ath11k_wds_lost(struct ath11k_base *ab, struct ath11k_wds *e)
++{
++	if (!e->wlan.ast_type)
++		return;
++
++	/* Wanted behind another peer by now, it is entered anew. */
++	if (e->want.peer_id == e->wlan.peer_id)
++		e->want.ast_type = 0;
++	e->want.ast_idx = ATH11K_WDS_NO_AST;
++	e->wlan.ast_type = 0;
++	e->removing = false;
++	ath11k_wds_queue(ab, e);
++}
++
++void ath11k_wds_map_event(struct ath11k_base *ab, u8 vdev_id, u16 peer_id,
++			  const u8 *addr, u16 ast_idx)
++{
++	struct ath11k_wds *e;
++
++	ath11k_dbg(ab, ATH11K_DBG_DP_HTT, "wds map vdev %d %pM via peer %d ast %d\n",
++		   vdev_id, addr, peer_id, ast_idx);
++
++	guard(spinlock_bh)(&ab->wds_lock);
++
++	e = ath11k_wds_find(ab, addr);
++	/* A map of the peer an entry was behind before it moved is stale. */
++	if (!e || e->want.peer_id != peer_id)
++		return;
++
++	if (ast_idx == ATH11K_WDS_NO_AST) {
++		ath11k_wds_lost(ab, e);
++	} else if (e->want.ast_idx != ast_idx) {
++		e->want.ast_idx = ast_idx;
++		ath11k_wds_queue(ab, e);
++	}
++}
++
++void ath11k_wds_unmap_event(struct ath11k_base *ab, u16 peer_id, const u8 *addr)
++{
++	struct ath11k_wds *e;
++
++	ath11k_dbg(ab, ATH11K_DBG_DP_HTT, "wds unmap %pM via peer %d\n", addr,
++		   peer_id);
++
++	guard(spinlock_bh)(&ab->wds_lock);
++
++	e = ath11k_wds_find(ab, addr);
++	/* One of the peer the entry was behind before it moved is stale. */
++	if (e && (e->wlan.peer_id == peer_id ||
++		  e->wlan.ast_type == NSS_WIFI_AST_MEC))
++		ath11k_wds_lost(ab, e);
++}
++
++/* The WLAN firmware frees a peer's entries with the peer. */
++static void ath11k_wds_peer_gone(struct ath11k_base *ab, int peer_id,
++				 int vdev_id)
++{
++	struct ath11k_wds *e;
++
++	guard(spinlock_bh)(&ab->wds_lock);
++
++	list_for_each_entry(e, &ab->wds, list) {
++		if (peer_id >= 0 ? e->wlan.peer_id == peer_id :
++				   e->wlan.vdev_id == vdev_id)
++			ath11k_wds_lost(ab, e);
++		if (peer_id >= 0 ? e->want.peer_id == peer_id :
++				   e->want.vdev_id == vdev_id) {
++			e->want.ast_type = 0;
++			ath11k_wds_queue(ab, e);
++		}
++	}
++}
++
++/* A peer that left 4-address mode stays a peer, but reaches no host behind it.
++ * Called under base_lock, as ath11k_wds_enter(), so that none is entered after.
++ */
++void ath11k_wds_peer_left(struct ath11k_base *ab, int peer_id)
++{
++	struct ath11k_wds *e;
++
++	lockdep_assert_held(&ab->base_lock);
++
++	guard(spinlock)(&ab->wds_lock);
++
++	list_for_each_entry(e, &ab->wds, list) {
++		if (!e->want.ast_type || e->want.peer_id != peer_id)
++			continue;
++		e->want.ast_type = 0;
++		ath11k_wds_queue(ab, e);
++	}
++}
++
++/* A halted radio loses its peers without unmap events. Returns with nothing
++ * left to be told a firmware on its behalf.
++ */
++void ath11k_wds_radio_gone(struct ath11k *ar)
++{
++	struct ath11k_base *ab = ar->ab;
++	u8 pdev_id = ar->pdev->pdev_id;
++	struct ath11k_wds *e;
++
++	spin_lock_bh(&ab->wds_lock);
++	list_for_each_entry(e, &ab->wds, list) {
++		if (e->wlan.pdev_id == pdev_id)
++			ath11k_wds_lost(ab, e);
++		if (e->want.pdev_id == pdev_id) {
++			e->want.ast_type = 0;
++			ath11k_wds_queue(ab, e);
++		}
++	}
++	spin_unlock_bh(&ab->wds_lock);
++
++	flush_work(&ab->wds_work);
++}
++
++/* @addr is about to become a peer of @ar. Take it out of both firmwares and
++ * keep it out until ath11k_wds_unbar(), when it is found as a peer.
++ */
++static void ath11k_wds_bar(struct ath11k *ar, const u8 *addr)
++{
++	struct ath11k_base *ab = ar->ab;
++	struct ath11k_wds *e;
++
++	spin_lock_bh(&ab->wds_lock);
++	ether_addr_copy(ab->wds_bar[ar->pdev_idx], addr);
++	e = ath11k_wds_find(ab, addr);
++	if (e) {
++		e->want.ast_type = 0;
++		ath11k_wds_queue(ab, e);
++	}
++	spin_unlock_bh(&ab->wds_lock);
++
++	if (e)
++		flush_work(&ab->wds_work);
++}
++
++static void ath11k_wds_unbar(struct ath11k *ar)
++{
++	spin_lock_bh(&ar->ab->wds_lock);
++	eth_zero_addr(ar->ab->wds_bar[ar->pdev_idx]);
++	spin_unlock_bh(&ar->ab->wds_lock);
++}
++
+ void ath11k_peer_unmap_event(struct ath11k_base *ab, u16 peer_id)
+ {
+ 	struct ath11k_peer *peer;
+@@ -111,6 +646,8 @@ void ath11k_peer_unmap_event(struct ath1
+ 	ath11k_dbg(ab, ATH11K_DBG_DP_HTT, "peer unmap vdev %d peer %pM id %d\n",
+ 		   peer->vdev_id, peer->addr, peer_id);
+ 
++	ath11k_wds_peer_gone(ab, peer_id, -1);
++
+ 	list_del(&peer->list);
+ 	kfree(peer);
+ 	wake_up(&ab->peer_mapping_wq);
+@@ -263,6 +800,8 @@ void ath11k_peer_cleanup(struct ath11k *
+ 
+ 	spin_unlock_bh(&ab->base_lock);
+ 	mutex_unlock(&ab->tbl_mtx_lock);
++
++	ath11k_wds_peer_gone(ab, -1, vdev_id);
+ }
+ 
+ static int ath11k_wait_for_peer_deleted(struct ath11k *ar, int vdev_id, const u8 *addr)
+@@ -388,8 +927,9 @@ static int ath11k_wait_for_peer_created(
+ 	return ath11k_wait_for_peer_common(ar->ab, vdev_id, addr, true);
+ }
+ 
+-int ath11k_peer_create(struct ath11k *ar, struct ath11k_vif *arvif,
+-		       struct ieee80211_sta *sta, struct peer_create_params *param)
++static int __ath11k_peer_create(struct ath11k *ar, struct ath11k_vif *arvif,
++				struct ieee80211_sta *sta,
++				struct peer_create_params *param)
+ {
+ 	struct ath11k_peer *peer;
+ 	struct ath11k_sta *arsta;
+@@ -521,6 +1061,18 @@ cleanup:
+ 
+ 	return ret;
+ }
++
++int ath11k_peer_create(struct ath11k *ar, struct ath11k_vif *arvif,
++		       struct ieee80211_sta *sta, struct peer_create_params *param)
++{
++	int ret;
++
++	ath11k_wds_bar(ar, param->peer_addr);
++	ret = __ath11k_peer_create(ar, arvif, sta, param);
++	ath11k_wds_unbar(ar);
++
++	return ret;
++}
+ 
+ int ath11k_peer_rhash_delete(struct ath11k_base *ab, struct ath11k_peer *peer)
+ {
+--- a/drivers/net/wireless/ath/ath11k/peer.h
++++ b/drivers/net/wireless/ath/ath11k/peer.h
+@@ -38,6 +38,16 @@ struct ath11k_peer {
+ };
+ 
+ void ath11k_peer_unmap_event(struct ath11k_base *ab, u16 peer_id);
++struct nss_wifi_wds_learn;
++bool ath11k_wds_learn(void *priv, struct net_device *dev,
++		      const struct nss_wifi_wds_learn *l);
++void ath11k_wds_map_event(struct ath11k_base *ab, u8 vdev_id, u16 peer_id,
++			  const u8 *addr, u16 ast_idx);
++void ath11k_wds_unmap_event(struct ath11k_base *ab, u16 peer_id, const u8 *addr);
++void ath11k_wds_work(struct work_struct *work);
++void ath11k_wds_stop(struct ath11k_base *ab);
++void ath11k_wds_radio_gone(struct ath11k *ar);
++void ath11k_wds_peer_left(struct ath11k_base *ab, int peer_id);
+ void ath11k_peer_map_event(struct ath11k_base *ab, u8 vdev_id, u16 peer_id,
+ 			   u8 *mac_addr, u16 ast_hash, u16 hw_peer_id);
+ struct ath11k_peer *ath11k_peer_find(struct ath11k_base *ab, int vdev_id,
+--- a/drivers/net/wireless/ath/ath11k/wmi.c
++++ b/drivers/net/wireless/ath/ath11k/wmi.c
+@@ -1193,6 +1193,77 @@ int ath11k_wmi_send_peer_delete_cmd(stru
+ 	return ret;
+ }
+ 
++/* Enter an address in the hardware's search table as reached through a peer,
++ * or move it to another. The firmware maps it back with an HTT peer map whose
++ * next-hop bit is set.
++ */
++int ath11k_wmi_send_wds_entry_cmd(struct ath11k *ar, const u8 *peer_addr,
++				  const u8 *wds_addr, u8 vdev_id, bool add)
++{
++	struct ath11k_pdev_wmi *wmi = ar->wmi;
++	struct wmi_add_wds_entry_cmd *cmd;
++	struct sk_buff *skb;
++	int ret;
++
++	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
++	if (!skb)
++		return -ENOMEM;
++
++	cmd = (struct wmi_add_wds_entry_cmd *)skb->data;
++	cmd->tlv_header = FIELD_PREP(WMI_TLV_TAG,
++				     add ? WMI_TAG_PEER_ADD_WDS_ENTRY_CMD :
++					   WMI_TAG_PEER_UPDATE_WDS_ENTRY_CMD) |
++			  FIELD_PREP(WMI_TLV_LEN, sizeof(*cmd) - TLV_HDR_SIZE);
++	ether_addr_copy(cmd->peer_macaddr.addr, peer_addr);
++	ether_addr_copy(cmd->wds_macaddr.addr, wds_addr);
++	cmd->flags = WMI_WDS_FLAG_STATIC;
++	cmd->vdev_id = vdev_id;
++
++	ret = ath11k_wmi_cmd_send(wmi, skb, add ? WMI_PEER_ADD_WDS_ENTRY_CMDID :
++						  WMI_PEER_UPDATE_WDS_ENTRY_CMDID);
++	if (ret) {
++		ath11k_warn(ar->ab, "failed to send WMI_PEER_%s_WDS_ENTRY cmd\n",
++			    add ? "ADD" : "UPDATE");
++		dev_kfree_skb(skb);
++	}
++
++	ath11k_dbg(ar->ab, ATH11K_DBG_WMI,
++		   "cmd wds entry %s vdev_id %d peer %pM addr %pM\n",
++		   add ? "add" : "update", vdev_id, peer_addr, wds_addr);
++
++	return ret;
++}
++
++int ath11k_wmi_send_wds_remove_cmd(struct ath11k *ar, const u8 *wds_addr,
++				   u8 vdev_id)
++{
++	struct ath11k_pdev_wmi *wmi = ar->wmi;
++	struct wmi_remove_wds_entry_cmd *cmd;
++	struct sk_buff *skb;
++	int ret;
++
++	skb = ath11k_wmi_alloc_skb(wmi->wmi_ab, sizeof(*cmd));
++	if (!skb)
++		return -ENOMEM;
++
++	cmd = (struct wmi_remove_wds_entry_cmd *)skb->data;
++	cmd->tlv_header = FIELD_PREP(WMI_TLV_TAG, WMI_TAG_PEER_REMOVE_WDS_ENTRY_CMD) |
++			  FIELD_PREP(WMI_TLV_LEN, sizeof(*cmd) - TLV_HDR_SIZE);
++	ether_addr_copy(cmd->wds_macaddr.addr, wds_addr);
++	cmd->vdev_id = vdev_id;
++
++	ret = ath11k_wmi_cmd_send(wmi, skb, WMI_PEER_REMOVE_WDS_ENTRY_CMDID);
++	if (ret) {
++		ath11k_warn(ar->ab, "failed to send WMI_PEER_REMOVE_WDS_ENTRY cmd\n");
++		dev_kfree_skb(skb);
++	}
++
++	ath11k_dbg(ar->ab, ATH11K_DBG_WMI,
++		   "cmd wds entry remove vdev_id %d addr %pM\n", vdev_id, wds_addr);
++
++	return ret;
++}
++
+ int ath11k_wmi_send_pdev_set_regdomain(struct ath11k *ar,
+ 				       struct pdev_set_regdomain_params *param)
+ {
+--- a/drivers/net/wireless/ath/ath11k/wmi.h
++++ b/drivers/net/wireless/ath/ath11k/wmi.h
+@@ -3014,6 +3014,23 @@ struct wmi_peer_create_cmd {
+ 	u32 peer_type;
+ } __packed;
+ 
++#define WMI_WDS_FLAG_STATIC	0x1	/* no learning, no ageing */
++
++/* The update command has the same layout under its own tag. */
++struct wmi_add_wds_entry_cmd {
++	u32 tlv_header;
++	struct wmi_mac_addr peer_macaddr;
++	struct wmi_mac_addr wds_macaddr;
++	u32 flags;
++	u32 vdev_id;
++} __packed;
++
++struct wmi_remove_wds_entry_cmd {
++	u32 tlv_header;
++	struct wmi_mac_addr wds_macaddr;
++	u32 vdev_id;
++} __packed;
++
+ struct wmi_peer_delete_cmd {
+ 	u32 tlv_header;
+ 	u32 vdev_id;
+@@ -6501,6 +6518,10 @@ int ath11k_wmi_set_sta_ps_param(struct a
+ int ath11k_wmi_force_fw_hang_cmd(struct ath11k *ar, u32 type, u32 delay_time_ms);
+ int ath11k_wmi_send_peer_delete_cmd(struct ath11k *ar,
+ 				    const u8 *peer_addr, u8 vdev_id);
++int ath11k_wmi_send_wds_entry_cmd(struct ath11k *ar, const u8 *peer_addr,
++				  const u8 *wds_addr, u8 vdev_id, bool add);
++int ath11k_wmi_send_wds_remove_cmd(struct ath11k *ar, const u8 *wds_addr,
++				   u8 vdev_id);
+ int ath11k_wmi_vdev_delete(struct ath11k *ar, u8 vdev_id);
+ void ath11k_wmi_start_scan_init(struct ath11k *ar, struct scan_req_params *arg);
+ int ath11k_wmi_send_scan_start_cmd(struct ath11k *ar,
