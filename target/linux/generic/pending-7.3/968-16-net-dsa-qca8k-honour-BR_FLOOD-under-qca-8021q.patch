@@ -31,7 +31,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/drivers/net/dsa/qca/qca8k-8xxx.c
 +++ b/drivers/net/dsa/qca/qca8k-8xxx.c
-@@ -1950,26 +1950,6 @@ static int qca8k_set_hdr_ctrl(struct qca
+@@ -1954,26 +1954,6 @@ static int qca8k_set_hdr_ctrl(struct qca
  	return 0;
  }
  
@@ -58,7 +58,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  /* Back to what the switch had before qca8k_tag_8021q_setup(). Every step is
   * tried, so that one failed write leaves as little of qca-8021q behind as
   * possible; the first error is returned.
-@@ -2040,6 +2020,7 @@ static int qca8k_tag_8021q_setup(struct
+@@ -2046,6 +2026,7 @@ static int qca8k_tag_8021q_setup(struct
  	priv->tag_8021q = true;
  	qca8k_update_mgmt_conduit(priv);
  	priv->vlan_aware_map = 0;
@@ -66,7 +66,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	memset(priv->tag_8021q_pvid, 0, sizeof(priv->tag_8021q_pvid));
  	memset(priv->tag_8021q_bridge_vid, 0,
  	       sizeof(priv->tag_8021q_bridge_vid));
-@@ -2291,6 +2272,7 @@ qca8k_setup(struct dsa_switch *ds)
+@@ -2313,6 +2294,7 @@ qca8k_setup(struct dsa_switch *ds)
  	}
  
  	/* Forward all unknown frames to all CPU ports for Linux processing */
@@ -148,7 +148,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
 --- a/drivers/net/dsa/qca/qca8k.h
 +++ b/drivers/net/dsa/qca/qca8k.h
-@@ -501,6 +501,11 @@ struct qca8k_priv {
+@@ -504,6 +504,11 @@ struct qca8k_priv {
  	unsigned long br_vlans[QCA8K_NUM_PORTS][BITS_TO_LONGS(VLAN_N_VID)];
  	unsigned long br_untagged[QCA8K_NUM_PORTS][BITS_TO_LONGS(VLAN_N_VID)];
  	u8 vlan_aware_map;
@@ -160,7 +160,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct qca8k_mgmt_eth_data mgmt_eth_data;
  	struct qca8k_mib_eth_data mib_eth_data;
  	struct qca8k_mdio_cache mdio_cache;
-@@ -563,6 +568,7 @@ int qca8k_set_mac_eee(struct dsa_switch
+@@ -566,6 +571,7 @@ int qca8k_set_mac_eee(struct dsa_switch
  
  /* Common bridge function */
  void qca8k_port_stp_state_set(struct dsa_switch *ds, int port, u8 state);

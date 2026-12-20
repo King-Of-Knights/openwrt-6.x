@@ -46,7 +46,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 
 --- a/drivers/net/dsa/qca/qca8k-8xxx.c
 +++ b/drivers/net/dsa/qca/qca8k-8xxx.c
-@@ -1743,7 +1743,11 @@ qca8k_get_tag_protocol(struct dsa_switch
+@@ -1747,7 +1747,11 @@ qca8k_get_tag_protocol(struct dsa_switch
  {
  	struct qca8k_priv *priv = ds->priv;
  
@@ -59,7 +59,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
  
  static struct dsa_port *
-@@ -1921,6 +1925,7 @@ static int qca8k_connect_tag_protocol(st
+@@ -1925,6 +1929,7 @@ static int qca8k_connect_tag_protocol(st
  
  		break;
  	case DSA_TAG_PROTO_QCA_8021Q:
@@ -67,7 +67,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		break;
  	default:
  		return -EOPNOTSUPP;
-@@ -2009,7 +2014,7 @@ static int qca8k_tag_8021q_restore(struc
+@@ -2015,7 +2020,7 @@ static int qca8k_tag_8021q_restore(struc
   * in an outer tag. Egress tagging follows the VLAN table, and secure
   * lookup drops a frame in a VLAN its port is not a member of.
   */
@@ -76,7 +76,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  {
  	struct qca8k_priv *priv = ds->priv;
  	struct dsa_port *dp;
-@@ -2018,6 +2023,7 @@ static int qca8k_tag_8021q_setup(struct
+@@ -2024,6 +2029,7 @@ static int qca8k_tag_8021q_setup(struct
  
  	/* From here on registers are accessed over MDIO */
  	priv->tag_8021q = true;
@@ -84,7 +84,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	qca8k_update_mgmt_conduit(priv);
  	priv->vlan_aware_map = 0;
  	priv->uc_flood_off = 0;
-@@ -2054,8 +2060,7 @@ static int qca8k_tag_8021q_setup(struct
+@@ -2064,8 +2070,7 @@ static int qca8k_tag_8021q_setup(struct
  
  	ret = qca8k_write(priv, QCA8K_REG_SERVICE_TAG,
  			  QCA8K_SERVICE_TAG_STAG_MODE |
@@ -94,7 +94,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ret)
  		goto err;
  
-@@ -2099,7 +2104,7 @@ static int qca8k_tag_8021q_setup(struct
+@@ -2121,7 +2126,7 @@ static int qca8k_tag_8021q_setup(struct
  	 */
  	ds->untag_vlan_aware_bridge_pvid = true;
  
@@ -103,7 +103,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ret)
  		goto err;
  
-@@ -2119,19 +2124,25 @@ static int qca8k_change_tag_protocol(str
+@@ -2141,19 +2146,25 @@ static int qca8k_change_tag_protocol(str
  				     enum dsa_tag_protocol proto)
  {
  	struct qca8k_priv *priv = ds->priv;
@@ -131,7 +131,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		return 0;
  
  	/* The two protocols put a bridged port in different VLANs, and
-@@ -2146,10 +2157,13 @@ static int qca8k_change_tag_protocol(str
+@@ -2168,10 +2179,13 @@ static int qca8k_change_tag_protocol(str
  		}
  	}
  
@@ -150,7 +150,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void qca8k_setup_hol_fixup(struct qca8k_priv *priv, int port)
 --- a/drivers/net/dsa/qca/qca8k.h
 +++ b/drivers/net/dsa/qca/qca8k.h
-@@ -483,8 +483,11 @@ struct qca8k_priv {
+@@ -485,8 +485,11 @@ struct qca8k_priv {
  	struct net_device *mgmt_conduit; /* Track if mdio/mib Ethernet is available */
  	/* The conduit of CPU port 0 while it is operational */
  	struct net_device *conduit0;
@@ -161,8 +161,8 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	bool tag_8021q;
 +	u16 tag_8021q_tpid;
  	u32 service_tag;
+ 	u32 vlan_trans;
  	u32 port_vlan_ctrl1[QCA8K_NUM_PORTS];
- 	u32 port_lookup_vlan_mode[QCA8K_NUM_PORTS];
 --- a/include/linux/dsa/tag_qca.h
 +++ b/include/linux/dsa/tag_qca.h
 @@ -12,9 +12,11 @@ struct sk_buff;

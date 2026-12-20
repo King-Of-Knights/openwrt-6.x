@@ -135,7 +135,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		tagger_data = ds->tagger_data;
  
  		tagger_data->rw_reg_ack_handler = qca8k_rw_reg_ack_handler;
-@@ -2135,6 +2176,7 @@ static int qca8k_change_tag_protocol(str
+@@ -2153,6 +2194,7 @@ static int qca8k_change_tag_protocol(str
  
  	switch (proto) {
  	case DSA_TAG_PROTO_QCA:
@@ -143,7 +143,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	case DSA_TAG_PROTO_QCA_8021Q:
  		break;
  	case DSA_TAG_PROTO_QCA_8021AD:
-@@ -2144,10 +2186,14 @@ static int qca8k_change_tag_protocol(str
+@@ -2162,10 +2204,14 @@ static int qca8k_change_tag_protocol(str
  		return -EPROTONOSUPPORT;
  	}
  
@@ -162,7 +162,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	/* The two protocols put a bridged port in different VLANs, and
  	 * neither takes over what the other configured for it.
-@@ -2163,8 +2209,10 @@ static int qca8k_change_tag_protocol(str
+@@ -2181,8 +2227,10 @@ static int qca8k_change_tag_protocol(str
  
  	if (priv->tag_8021q) {
  		ret = qca8k_tag_8021q_restore(ds);
@@ -186,7 +186,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  #define QCA8K_REG_PORT_HDR_CTRL(_i)			(0x9c + (_i * 4))
  #define   QCA8K_PORT_HDR_CTRL_RX_MASK			GENMASK(3, 2)
  #define   QCA8K_PORT_HDR_CTRL_TX_MASK			GENMASK(1, 0)
-@@ -481,6 +484,7 @@ struct qca8k_priv {
+@@ -483,6 +486,7 @@ struct qca8k_priv {
  	struct device *dev;
  	struct gpio_desc *reset_gpio;
  	struct net_device *mgmt_conduit; /* Track if mdio/mib Ethernet is available */

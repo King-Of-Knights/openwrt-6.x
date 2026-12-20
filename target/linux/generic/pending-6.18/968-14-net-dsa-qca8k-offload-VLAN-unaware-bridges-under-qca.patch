@@ -10,6 +10,7 @@ forwards between the ports of the bridge by itself, and the CPU sends
 the frames that the bridge forwards once, in the VLAN of the bridge,
 with TX forwarding offload. The standalone VLAN of the port stays
 installed, so the frames sent on the port itself still reach it alone.
+
 Bridge FDB and MDB entries for VID 0, the ones a VLAN-unaware bridge
 looks up, go into the VLAN of the bridge, the number of which the core
 now hands to the driver with FDB isolation; an entry in a VID of the
@@ -17,6 +18,18 @@ bridge stays in that VID. Two bridges with the same address in the same
 VID then share one entry of the CPU port, which DSA keeps as two, so the
 driver counts the CPU port's entries and deletes one with the last of
 them.
+
+The frames the port sends itself need one more setting. A user port
+has VLAN propagation off (PORT_VLAN_CTRL1 bit 6), and the switch then
+sends it a frame from the CPU only in its default SVID, which is now the
+bridge's VLAN: on an RT-AX89X, every frame from the CPU in the
+standalone VLAN of a bridged port was dropped, and all went out once
+the port's default SVID was the standalone VID again. Propagation on
+the port is no way out, because the port then looks a client's 802.1Q
+frame up in the client's VID, which misses in the VLAN table. The
+driver sets the egress translation filter bypass (VLAN_TRANS bit 1, as
+qca-ssdk names it) instead, so that the VLAN table and the port-based
+VLAN decide which ports may get a frame.
 
 A TLS port puts every frame it receives in its tag_8021q VLAN, whatever
 VLAN tag the frame carries, so the switch cannot do the VLAN filtering
@@ -36,14 +49,14 @@ frames.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
- drivers/net/dsa/qca/qca8k-8xxx.c   |   7 +
+ drivers/net/dsa/qca/qca8k-8xxx.c   |  24 +++
  drivers/net/dsa/qca/qca8k-common.c | 227 ++++++++++++++++++++++++++++-
- drivers/net/dsa/qca/qca8k.h        |  14 ++
- 3 files changed, 244 insertions(+), 4 deletions(-)
+ drivers/net/dsa/qca/qca8k.h        |  17 ++
+ 3 files changed, 264 insertions(+), 4 deletions(-)
 
 --- a/drivers/net/dsa/qca/qca8k-8xxx.c
 +++ b/drivers/net/dsa/qca/qca8k-8xxx.c
-@@ -1984,6 +1984,8 @@ static int qca8k_tag_8021q_restore(struc
+@@ -1988,6 +1988,8 @@ static int qca8k_tag_8021q_restore(struc
  		dsa_tag_8021q_unregister(ds);
  
  	ds->fdb_isolation = false;
@@ -52,17 +65,48 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	priv->tag_8021q = false;
  
  	dsa_switch_for_each_port(dp, ds) {
-@@ -2099,7 +2101,9 @@ static int qca8k_tag_8021q_setup(struct
+@@ -2010,6 +2012,8 @@ static int qca8k_tag_8021q_restore(struc
+ 
+ 	err = qca8k_write(priv, QCA8K_REG_SERVICE_TAG, priv->service_tag);
+ 	ret = ret ?: err;
++	err = qca8k_write(priv, QCA8K_REG_VLAN_TRANS, priv->vlan_trans);
++	ret = ret ?: err;
+ 	err = qca8k_set_flood_mask(priv);
+ 	ret = ret ?: err;
+ 	err = qca8k_set_hdr_ctrl(priv, QCA8K_PORT_HDR_CTRL_ALL);
+@@ -2045,6 +2049,10 @@ static int qca8k_tag_8021q_setup(struct
+ 	if (ret)
+ 		goto err_mgmt;
+ 
++	ret = qca8k_read(priv, QCA8K_REG_VLAN_TRANS, &priv->vlan_trans);
++	if (ret)
++		goto err_mgmt;
++
+ 	dsa_switch_for_each_port(dp, ds) {
+ 		if (dsa_port_is_unused(dp))
+ 			continue;
+@@ -2104,7 +2112,20 @@ static int qca8k_tag_8021q_setup(struct
  	if (ret)
  		goto err;
  
++	/* A user port, with VLAN propagation off, takes a frame from the CPU
++	 * only in its default SVID unless this filter is bypassed. In a
++	 * VLAN-unaware bridge that is the bridge's VLAN, while the CPU sends
++	 * the port's own frames in its standalone VLAN; the VLAN table and
++	 * the port-based VLAN still decide which ports a frame reaches.
++	 */
++	ret = qca8k_write(priv, QCA8K_REG_VLAN_TRANS,
++			  priv->vlan_trans | QCA8K_VLAN_TRANS_EG_FLTR_BYPASS_EN);
++	if (ret)
++		goto err;
++
 +	/* A bridge is told apart by its number in the tag_8021q VLAN */
  	ds->fdb_isolation = true;
 +	ds->max_num_bridges = DSA_TAG_8021Q_MAX_NUM_BRIDGES;
  
  	ret = dsa_tag_8021q_register(ds, htons(QCA_8021Q_TPID));
  	if (ret)
-@@ -2388,6 +2392,7 @@ static const struct dsa_switch_ops qca8k
+@@ -2393,6 +2414,7 @@ static const struct dsa_switch_ops qca8k
  	.port_bridge_flags	= qca8k_port_bridge_flags,
  	.port_bridge_join	= qca8k_port_bridge_join,
  	.port_bridge_leave	= qca8k_port_bridge_leave,
@@ -70,7 +114,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	.port_fast_age		= qca8k_port_fast_age,
  	.port_fdb_add		= qca8k_port_fdb_add,
  	.port_fdb_del		= qca8k_port_fdb_del,
-@@ -2474,6 +2479,8 @@ qca8k_sw_probe(struct mdio_device *mdiod
+@@ -2479,6 +2501,8 @@ qca8k_sw_probe(struct mdio_device *mdiod
  	priv->ds->ops = &qca8k_switch_ops;
  	priv->ds->phylink_mac_ops = &qca8k_phylink_mac_ops;
  	mutex_init(&priv->reg_mutex);
@@ -388,7 +432,16 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  				QCA8K_PORT_LOOKUP_VLAN_MODE_MASK,
 --- a/drivers/net/dsa/qca/qca8k.h
 +++ b/drivers/net/dsa/qca/qca8k.h
-@@ -452,6 +452,15 @@ struct qca8k_led {
+@@ -189,6 +189,8 @@
+ #define   QCA8K_TRUNK_HASH_MASK				GENMASK(3, 0)
+ 
+ /* ACL registers */
++#define QCA8K_REG_VLAN_TRANS				0x418
++#define   QCA8K_VLAN_TRANS_EG_FLTR_BYPASS_EN		BIT(1)
+ #define QCA8K_REG_PORT_VLAN_CTRL0(_i)			(0x420 + (_i * 8))
+ #define   QCA8K_PORT_VLAN_CVID_MASK			GENMASK(27, 16)
+ #define   QCA8K_PORT_VLAN_CVID(x)			FIELD_PREP(QCA8K_PORT_VLAN_CVID_MASK, x)
+@@ -452,6 +454,15 @@ struct qca8k_led {
  	struct led_classdev cdev;
  };
  
@@ -404,8 +457,11 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  struct qca8k_priv {
  	u8 switch_id;
  	u8 switch_revision;
-@@ -479,6 +488,8 @@ struct qca8k_priv {
+@@ -477,8 +488,11 @@ struct qca8k_priv {
+ 	/* The qca-8021q tagger is in use, with what the switch had before */
+ 	bool tag_8021q;
  	u32 service_tag;
++	u32 vlan_trans;
  	u32 port_vlan_ctrl1[QCA8K_NUM_PORTS];
  	u32 port_lookup_vlan_mode[QCA8K_NUM_PORTS];
 +	struct list_head host_addrs;
@@ -413,7 +469,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct qca8k_mgmt_eth_data mgmt_eth_data;
  	struct qca8k_mib_eth_data mib_eth_data;
  	struct qca8k_mdio_cache mdio_cache;
-@@ -553,6 +564,8 @@ int qca8k_port_bridge_join(struct dsa_sw
+@@ -553,6 +567,8 @@ int qca8k_port_bridge_join(struct dsa_sw
  			   struct netlink_ext_ack *extack);
  void qca8k_port_bridge_leave(struct dsa_switch *ds, int port,
  			     struct dsa_bridge bridge);
@@ -422,7 +478,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  /* Common port enable/disable function */
  int qca8k_port_enable(struct dsa_switch *ds, int port,
-@@ -570,6 +583,7 @@ int qca8k_set_ageing_time(struct dsa_swi
+@@ -570,6 +586,7 @@ int qca8k_set_ageing_time(struct dsa_swi
  /* Common FDB function */
  int qca8k_port_fdb_insert(struct qca8k_priv *priv, const u8 *addr,
  			  u16 port_mask, u16 vid);
