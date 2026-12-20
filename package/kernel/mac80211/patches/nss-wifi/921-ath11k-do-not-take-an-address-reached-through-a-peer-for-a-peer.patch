@@ -1,0 +1,35 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: tell an address behind a peer from a peer
+
+An HTT peer map with the next-hop bit set gives the hardware index of an
+address reached through a peer, not a peer: taking it for one creates a
+peer entry for that address under the next hop's peer id, and its unmap
+frees a peer by that id. Leave both alone.
+
+[Julius: shortened the subject]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -1750,11 +1750,19 @@ void ath11k_dp_htt_htc_t2h_msg_handler(s
+ 				     resp->peer_map_ev.info2);
+ 		hw_peer_id = FIELD_GET(HTT_T2H_PEER_MAP_INFO1_HW_PEER_ID,
+ 				       resp->peer_map_ev.info1);
++		/* An address reached through the peer, not a peer. */
++		if (FIELD_GET(HTT_T2H_PEER_MAP_INFO2_NEXT_HOP_M,
++			      resp->peer_map_ev.info2))
++			break;
+ 		ath11k_peer_map_event(ab, vdev_id, peer_id, mac_addr, ast_hash,
+ 				      hw_peer_id);
+ 		break;
+-	case HTT_T2H_MSG_TYPE_PEER_UNMAP:
+ 	case HTT_T2H_MSG_TYPE_PEER_UNMAP2:
++		if (FIELD_GET(HTT_T2H_PEER_MAP_INFO1_NEXT_HOP_M,
++			      resp->peer_unmap_ev.info1))
++			break;
++		fallthrough;
++	case HTT_T2H_MSG_TYPE_PEER_UNMAP:
+ 		peer_id = FIELD_GET(HTT_T2H_PEER_UNMAP_INFO_PEER_ID,
+ 				    resp->peer_unmap_ev.info);
+ 		ath11k_peer_unmap_event(ab, peer_id);
