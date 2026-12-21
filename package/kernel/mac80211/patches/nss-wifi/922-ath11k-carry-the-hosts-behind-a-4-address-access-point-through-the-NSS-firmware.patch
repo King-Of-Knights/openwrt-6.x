@@ -157,7 +157,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  out:
  	mutex_unlock(&ar->conf_mutex);
  }
-@@ -11535,6 +11545,7 @@ void ath11k_mac_destroy(struct ath11k_ba
+@@ -11530,6 +11540,7 @@ void ath11k_mac_destroy(struct ath11k_ba
  			continue;
  
  		ath11k_fw_stats_free(&ar->fw_stats);
