@@ -846,6 +846,7 @@ struct nss_wifili_vdev {
 	struct net_device *dev;
 	int if_num;
 	u32 vdev_id;
+	bool isolated;
 	struct nss_wifili_soc *soc;
 };
 
@@ -1158,6 +1159,7 @@ int nss_wifi_vdev_register(int id, struct net_device *dev, u8 radio,
 	nss_wifili_vdev_tbl[i].if_num = if_num;
 	nss_wifili_vdev_tbl[i].vdev_id = vdev_id;
 	nss_wifili_vdev_tbl[i].soc = soc;
+	nss_wifili_vdev_tbl[i].isolated = false;
 
 	dev_hold(dev);
 	/* Before the device: the receive poll finds the instance by it. */
@@ -1269,6 +1271,7 @@ int nss_wifi_mesh_register(int id, struct net_device *dev, u8 radio,
 	nss_wifili_vdev_tbl[i].if_num = if_num;
 	nss_wifili_vdev_tbl[i].vdev_id = vdev_id;
 	nss_wifili_vdev_tbl[i].soc = soc;
+	nss_wifili_vdev_tbl[i].isolated = false;
 	set_bit(if_num, nss_wifili_vdev_live);
 
 	dev_info(core->dev, "mesh vdev %u on radio %u is interface %d\n",
@@ -1408,24 +1411,6 @@ int nss_wifi_vdev_security(int if_num, u32 cipher)
 }
 EXPORT_SYMBOL_GPL(nss_wifi_vdev_security);
 
-/* An access point vdev forwards between its own stations unless told not to,
- * so AP isolation has to reach it.
- */
-int nss_wifi_vdev_ap_isolate(int if_num, bool isolate)
-{
-	struct nss_core *core;
-
-	guard(mutex)(&nss_wifili_lock);
-
-	core = nss_wifili_core;
-	if (!core || !core->wifili_started || if_num < 0)
-		return -ENODEV;
-
-	return nss_wifili_vdev_cmd(core, if_num,
-				   NSS_WIFI_VDEV_CFG_AP_BRIDGE_CMD, !isolate);
-}
-EXPORT_SYMBOL_GPL(nss_wifi_vdev_ap_isolate);
-
 /* Tell the firmware about a station.
  *
  * The firmware keeps its own record of a peer, in memory the host owns and
@@ -1462,6 +1447,7 @@ struct nss_wifili_peer {
 	const struct nss_wifili_soc *soc;
 	u16 peer_id;
 	u32 vdev_id;
+	bool authorized;
 	u8 mac[ETH_ALEN];
 	void *mem;
 	dma_addr_t dma;
@@ -1526,6 +1512,57 @@ static int nss_wifili_peer_isolate(struct nss_core *core,
 	return nss_wifili_soc_msg(core, soc, NSS_WIFILI_ISOLATION_MSG, &im,
 				  sizeof(im));
 }
+
+static bool nss_wifili_vdev_isolated(const struct nss_wifili_soc *soc,
+				     u32 vdev_id)
+{
+	int v;
+
+	for (v = 0; v < ARRAY_SIZE(nss_wifili_vdev_tbl); v++)
+		if (nss_wifili_vdev_tbl[v].dev &&
+		    nss_wifili_vdev_tbl[v].soc == soc &&
+		    nss_wifili_vdev_tbl[v].vdev_id == vdev_id)
+			return nss_wifili_vdev_tbl[v].isolated;
+	return false;
+}
+
+/* An access point vdev forwards between its own stations, so AP isolation has
+ * to reach it. The vdev's own switch for that also holds every station's
+ * upload to about 50 Mbit/s, so each authorised station is isolated instead.
+ */
+int nss_wifi_vdev_ap_isolate(int if_num, bool isolate)
+{
+	struct nss_wifili_vdev *vd = NULL;
+	struct nss_core *core;
+	int i, v, ret;
+
+	guard(mutex)(&nss_wifili_lock);
+
+	core = nss_wifili_core;
+	if (!core || !core->wifili_started || if_num < 0)
+		return -ENODEV;
+
+	for (v = 0; v < ARRAY_SIZE(nss_wifili_vdev_tbl); v++)
+		if (nss_wifili_vdev_tbl[v].dev &&
+		    nss_wifili_vdev_tbl[v].if_num == if_num)
+			vd = &nss_wifili_vdev_tbl[v];
+	if (!vd)
+		return -ENODEV;
+
+	vd->isolated = isolate;
+	for (i = 0; i < ARRAY_SIZE(nss_wifili_peer_tbl); i++) {
+		struct nss_wifili_peer *p = &nss_wifili_peer_tbl[i];
+
+		if (!p->mem || p->soc != vd->soc || p->vdev_id != vd->vdev_id ||
+		    !p->authorized)
+			continue;
+		ret = nss_wifili_peer_isolate(core, vd->soc, p->peer_id, isolate);
+		if (ret)
+			return ret;
+	}
+	return 0;
+}
+EXPORT_SYMBOL_GPL(nss_wifi_vdev_ap_isolate);
 
 int nss_wifi_peer_create(int id, u32 vdev_id, const u8 *mac, u16 peer_id,
 			 u16 hw_ast_idx, u32 tx_ast_hash)
@@ -1600,6 +1637,7 @@ int nss_wifi_peer_create(int id, u32 vdev_id, const u8 *mac, u16 peer_id,
 	nss_wifili_peer_tbl[i].soc = soc;
 	nss_wifili_peer_tbl[i].peer_id = peer_id;
 	nss_wifili_peer_tbl[i].vdev_id = vdev_id;
+	nss_wifili_peer_tbl[i].authorized = false;
 	ether_addr_copy(nss_wifili_peer_tbl[i].mac, mac);
 	nss_wifili_peer_tbl[i].mem = mem;
 	nss_wifili_peer_tbl[i].dma = dma;
@@ -1708,7 +1746,7 @@ int nss_wifi_peer_authorize(int id, u16 peer_id, bool authorized)
 	struct nss_wifili_peer_update_auth_flag au = {};
 	struct nss_wifili_soc *soc;
 	struct nss_core *core;
-	int ret;
+	int i, ret;
 
 	guard(mutex)(&nss_wifili_lock);
 
@@ -1728,10 +1766,19 @@ int nss_wifi_peer_authorize(int id, u16 peer_id, bool authorized)
 
 	ret = nss_wifili_soc_msg(core, soc, NSS_WIFILI_PEER_UPDATE_AUTH_FLAG,
 				 &au, sizeof(au));
+	for (i = 0; i < ARRAY_SIZE(nss_wifili_peer_tbl); i++)
+		if (nss_wifili_peer_tbl[i].mem &&
+		    nss_wifili_peer_tbl[i].soc == soc &&
+		    nss_wifili_peer_tbl[i].peer_id == peer_id)
+			break;
+	if (i < ARRAY_SIZE(nss_wifili_peer_tbl))
+		nss_wifili_peer_tbl[i].authorized = authorized && !ret;
 	if (ret || !authorized)
 		return ret;
 
-	return nss_wifili_peer_isolate(core, soc, peer_id, false);
+	return nss_wifili_peer_isolate(core, soc, peer_id,
+			i < ARRAY_SIZE(nss_wifili_peer_tbl) &&
+			nss_wifili_vdev_isolated(soc, nss_wifili_peer_tbl[i].vdev_id));
 }
 EXPORT_SYMBOL_GPL(nss_wifi_peer_authorize);
 
