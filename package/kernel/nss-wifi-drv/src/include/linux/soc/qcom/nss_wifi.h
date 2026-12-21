@@ -85,6 +85,7 @@ struct nss_wifi_wds_learn {
 	u8 kind;		/* enum nss_wifi_wds_kind */
 	bool sa_valid;		/* the hardware already had an entry */
 	bool addr4;		/* from a 4-address frame */
+	bool group;		/* sent to a group address */
 	u8 addr[ETH_ALEN];
 };
 

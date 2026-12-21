@@ -2432,6 +2432,7 @@ enum nss_wifili_ext nss_wifili_vdev_ext(u32 if_num, struct net_device *dev,
 		if (skb->len < ETH_HLEN)
 			return NSS_WIFILI_EXT_UNKNOWN;
 		ether_addr_copy(l.addr, ((const struct ethhdr *)d)->h_source);
+		l.group = is_multicast_ether_addr(((const struct ethhdr *)d)->h_dest);
 		l.kind = NSS_WIFI_WDS_SA;
 		l.addr4 = md->wds.addr4_valid;
 		if (learn && learn(soc->desc.priv, dev, &l))
