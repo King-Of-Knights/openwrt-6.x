@@ -1308,6 +1308,8 @@ struct nss_wifili_vlan {
 
 #define NSS_WIFILI_VLAN_MAX	16
 static struct nss_wifili_vlan nss_wifili_vlan_tbl[NSS_WIFILI_VLAN_MAX];
+/* The nodes of dynamic VLANs. */
+static DECLARE_BITMAP(nss_wifili_vlan_on, NSS_INTERFACE_MAX);
 
 static void nss_wifili_vlan_release(struct nss_core *core, int i)
 {
@@ -1315,6 +1317,7 @@ static void nss_wifili_vlan_release(struct nss_core *core, int i)
 
 	clear_bit(if_num, nss_wifili_vdev_on);
 	nss_iface_release(core, if_num);
+	clear_bit(if_num, nss_wifili_vlan_on);
 	nss_wifili_vlan_tbl[i].dev = NULL;
 
 	nss_wifili_vdev_msg(core, if_num, NSS_IF_CLOSE, NULL,
@@ -1875,6 +1878,7 @@ static int nss_wifili_vlan_node(struct net_device *dev, int pvap, u32 type,
 				u16 peer_id, u32 msg, const void *m, size_t len)
 {
 	struct nss_wifi_ext_vdev_configure_if_msg cfg = {};
+	struct nss_wifi_ext_vdev_vlan_msg vm;
 	struct nss_if_open op = {};
 	struct nss_wifili_soc *soc = NULL;
 	struct nss_core *core;
@@ -1928,6 +1932,14 @@ static int nss_wifili_vlan_node(struct net_device *dev, int pvap, u32 type,
 	ret = nss_wifili_vdev_msg(core, if_num,
 				  NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_IF,
 				  &cfg, sizeof(cfg));
+	/* The AP_VLAN's name is no source for the ID, which need not be in it
+	 * or be the only one of its kind.
+	 */
+	if (type == NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_VLAN) {
+		vm.vlan_id = i + 1;
+		m = &vm;
+		len = sizeof(vm);
+	}
 	if (!ret)
 		ret = nss_wifili_vdev_msg(core, if_num, msg, m, len);
 	if (!ret)
@@ -1945,11 +1957,30 @@ static int nss_wifili_vlan_node(struct net_device *dev, int pvap, u32 type,
 
 	dev_hold(dev);
 	WRITE_ONCE(nss_wifili_vdev_soc[if_num], soc);
+	if (type == NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_VLAN)
+		set_bit(if_num, nss_wifili_vlan_on);
 	rcu_assign_pointer(core->iface[if_num], dev);
 	set_bit(if_num, nss_wifili_vdev_on);
 
 	return if_num;
 }
+
+/* An AP_VLAN of any number of stations, which hostapd puts on a VLAN. */
+int nss_wifi_vlan_register(struct net_device *dev, int pvap)
+{
+	int if_num;
+
+	if_num = nss_wifili_vlan_node(dev, pvap,
+				      NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_VLAN,
+				      0, NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_VLAN,
+				      NULL, 0);
+	if (if_num >= 0)
+		netdev_info(dev, "VLAN under interface %d is interface %d\n",
+			    pvap, if_num);
+
+	return if_num;
+}
+EXPORT_SYMBOL_GPL(nss_wifi_vlan_register);
 
 /* An AP_VLAN of one 4-address station: its node sends every frame to that
  * station, whatever host behind it the frame is for.
@@ -2329,6 +2360,14 @@ bool nss_wifili_rx_80211(u32 if_num, struct net_device *dev,
 	rx = READ_ONCE(soc->desc.rx_80211);
 
 	return rx && rx(soc->desc.priv, dev, skb, napi);
+}
+
+/* A dynamic VLAN's node, which has no group key: the firmware holds none but
+ * the BSS's.
+ */
+bool nss_wifili_vlan_is(u32 if_num)
+{
+	return test_bit(if_num, nss_wifili_vlan_on);
 }
 
 bool nss_wifili_vdev_is(u32 if_num)
@@ -3314,6 +3353,7 @@ static void nss_wifili_forget(struct nss_core *core)
 	}
 	bitmap_zero(nss_wifili_vdev_on, NSS_INTERFACE_MAX);
 	bitmap_zero(nss_wifili_vdev_live, NSS_INTERFACE_MAX);
+	bitmap_zero(nss_wifili_vlan_on, NSS_INTERFACE_MAX);
 	nss_wifili_vdev_stats_clear(-1);
 	nss_me_drop(-1);
 	nss_mesh_reset();

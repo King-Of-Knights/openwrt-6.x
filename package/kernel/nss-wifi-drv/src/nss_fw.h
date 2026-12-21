@@ -71,6 +71,7 @@ enum nss_dynamic_interface_type {
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFILI_EXTERNAL0 = 61,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFILI_EXTERNAL1 = 62,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_WDS = 66,
+	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_VLAN = 69,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_MESH_INNER = 70,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_MESH_OUTER = 71,
 };
@@ -1021,17 +1022,22 @@ struct nss_wifi_vdev_msg {
 	} msg;
 };
 
-/* The node of an AP_VLAN that carries one 4-address station, under its
- * access point's vdev.
+/* An AP_VLAN's node, under its access point's vdev: a dynamic VLAN, or the
+ * one 4-address station the AP_VLAN carries.
  */
 
 #define NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_IF	10000
 #define NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_WDS	10001
+#define NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_VLAN	10004
 
 struct nss_wifi_ext_vdev_configure_if_msg {
 	u8 mac_addr[ETH_ALEN];
 	u16 radio_ifnum;
 	u16 pvap_ifnum;
+};
+
+struct nss_wifi_ext_vdev_vlan_msg {
+	u16 vlan_id;
 };
 
 struct nss_wifi_ext_vdev_wds_msg {

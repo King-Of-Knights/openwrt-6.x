@@ -202,7 +202,7 @@ static enum nss_mc_why nss_mc_member(struct nss_core *core,
 	int ifnum;
 
 	ifnum = nss_mc_port_of(core, dev, &vlan, &mtu);
-	if (ifnum < 0)
+	if (ifnum < 0 || nss_wifili_vlan_is(ifnum))
 		return NSS_MC_OIF;
 	if (w->n == NSS_MC_IF_MAX)
 		return NSS_MC_TOO_MANY;

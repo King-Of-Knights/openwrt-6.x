@@ -533,6 +533,7 @@ enum nss_wifili_ext {
 enum nss_wifili_ext nss_wifili_vdev_ext(u32 if_num, struct net_device *dev,
 					struct sk_buff *skb);
 bool nss_wifili_vdev_is(u32 if_num);
+bool nss_wifili_vlan_is(u32 if_num);
 void nss_wifili_ext_print(struct seq_file *s);
 void nss_wifili_me_print(struct seq_file *s);
 void nss_wifili_me_exit(void);
