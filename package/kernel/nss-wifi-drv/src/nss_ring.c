@@ -1039,6 +1039,29 @@ void nss_rings_quiesce(struct nss_core *core)
 			napi_synchronize(&core->irq[i].napi);
 }
 
+/* Have every data queue polled once more, for the frames it holds now. A poll
+ * already running may have read its index before the last of them, so with the
+ * line held masked it is waited out and another one started, which unmasks the
+ * line as it ends. One caller at a time, under core->lock.
+ */
+void nss_rings_sync(struct nss_core *core)
+{
+	int i;
+
+	lockdep_assert_held(&core->lock);
+
+	for (i = NSS_CAUSE_DATA_QUEUE_0; i <= NSS_CAUSE_DATA_QUEUE_3; i++) {
+		struct nss_irq_ctx *ctx = &core->irq[i];
+
+		disable_irq(ctx->irq);
+		napi_synchronize(&ctx->napi);
+		local_bh_disable();
+		napi_schedule(&ctx->napi);
+		local_bh_enable();
+		napi_synchronize(&ctx->napi);
+	}
+}
+
 void nss_rings_stop(struct nss_core *core)
 {
 	int i;

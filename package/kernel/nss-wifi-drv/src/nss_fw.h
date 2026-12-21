@@ -70,6 +70,7 @@ enum nss_dynamic_interface_type {
 	NSS_DYNAMIC_INTERFACE_TYPE_GENERIC_REDIR_H2N = 33,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFILI_EXTERNAL0 = 61,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFILI_EXTERNAL1 = 62,
+	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_EXT_VDEV_WDS = 66,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_MESH_INNER = 70,
 	NSS_DYNAMIC_INTERFACE_TYPE_WIFI_MESH_OUTER = 71,
 };
@@ -544,6 +545,7 @@ struct nss_ipv6_msg {
 #define NSS_WIFILI_WDS_PEER_UPDATE_MSG		31
 #define NSS_WIFILI_STATS_V2_CFG_MSG		32
 #define NSS_WIFILI_ISOLATION_MSG		39
+#define NSS_WIFILI_PEER_4ADDR_EVENT_MSG	42
 #define NSS_WIFILI_PEER_UPDATE_AUTH_FLAG	44
 #define NSS_WIFILI_SEND_MESH_CAPABILITY_INFO	45
 
@@ -1017,6 +1019,31 @@ struct nss_wifi_vdev_msg {
 		struct nss_wifi_vdev_set_next_hop_msg next_hop;
 		u8 rsvd[1028];
 	} msg;
+};
+
+/* The node of an AP_VLAN that carries one 4-address station, under its
+ * access point's vdev.
+ */
+
+#define NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_IF	10000
+#define NSS_WIFI_EXT_VDEV_MSG_CONFIGURE_WDS	10001
+
+struct nss_wifi_ext_vdev_configure_if_msg {
+	u8 mac_addr[ETH_ALEN];
+	u16 radio_ifnum;
+	u16 pvap_ifnum;
+};
+
+struct nss_wifi_ext_vdev_wds_msg {
+	u16 wds_peer_id;
+	u8 mac_addr[ETH_ALEN];
+};
+
+/* Which node a peer's frames arrive under: its AP_VLAN's, once enabled. */
+struct nss_wifili_peer_wds_4addr_allow_msg {
+	u32 peer_id;
+	u32 if_num;
+	u8 enable;
 };
 
 /* Wi-Fi mesh nodes. */

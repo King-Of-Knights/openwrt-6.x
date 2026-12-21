@@ -493,6 +493,7 @@ void nss_iface_unbind(struct nss_core *core);
 void nss_iface_release(struct nss_core *core, int if_num);
 void nss_rings_stop(struct nss_core *core);
 void nss_rings_quiesce(struct nss_core *core);
+void nss_rings_sync(struct nss_core *core);
 int nss_data_send(struct nss_core *core, struct sk_buff *skb, u32 if_num,
 		  u16 flags);
 void nss_doorbell(struct nss_core *core, u32 intr);
@@ -610,6 +611,8 @@ void nss_redir_arm(struct nss_core *core);
 void nss_redir_halt(struct nss_core *core);
 void nss_redir_print(struct seq_file *s);
 int nss_redir_init(void);
+int nss_wifili_vlan_init(void);
+void nss_wifili_vlan_exit(void);
 void nss_redir_exit(void);
 extern const u8 nss_xlat_mac[ETH_ALEN];
 bool nss_xlat_bound(int ifindex);
