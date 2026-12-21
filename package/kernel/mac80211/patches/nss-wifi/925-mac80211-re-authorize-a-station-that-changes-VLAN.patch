@@ -1,0 +1,67 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] mac80211: re-authorize a station that changes VLAN
+
+hostapd moves a station that is already authorized onto an AP_VLAN: a
+4-address station once it sends its first 4-address frame, and an FT
+station when it binds its VLAN. The driver cannot follow it: of the first
+it is told by sta_set_4addr before the station has moved, of the second
+not at all. A firmware that forwards between the stations of an access
+point would keep the station in the network it left.
+
+Passing it through ASSOC lets the driver see it authorized on the AP_VLAN
+it now belongs to. That also sends the layer 2 update and counts the
+station for the interface's multicast.
+
+[Julius: the state change sends the layer 2 update, not this code again]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/net/mac80211/cfg.c
++++ b/net/mac80211/cfg.c
+@@ -3294,6 +3294,8 @@ static int ieee80211_change_station(stru
+ 		return err;
+ 
+ 	if (params->vlan && params->vlan != sta->sdata->dev) {
++		bool authorized = test_sta_flag(sta, WLAN_STA_AUTHORIZED);
++
+ 		vlansdata = IEEE80211_DEV_TO_SUB_IF(params->vlan);
+ 
+ 		if (params->vlan->ieee80211_ptr->use_4addr) {
+@@ -3303,6 +3305,15 @@ static int ieee80211_change_station(stru
+ 
+ 		}
+ 
++		/* An authorized station (FT adds it so) passes through ASSOC,
++		 * so the driver sees it authorized again on its new VLAN.
++		 */
++		if (authorized) {
++			err = sta_info_move_state(sta, IEEE80211_STA_ASSOC);
++			if (err)
++				return err;
++		}
++
+ 		if (sta->sdata->vif.type == NL80211_IFTYPE_AP_VLAN &&
+ 		    sta->sdata->u.vlan.sta) {
+ 			RCU_INIT_POINTER(sta->sdata->u.vlan.sta, NULL);
+@@ -3312,17 +3323,14 @@ static int ieee80211_change_station(stru
+ 						  false);
+ 		}
+ 
+-		if (test_sta_flag(sta, WLAN_STA_AUTHORIZED))
+-			ieee80211_vif_dec_num_mcast(sta->sdata);
+-
+ 		sta->sdata = vlansdata;
+ 		ieee80211_check_fast_rx(sta);
+ 		ieee80211_check_fast_xmit(sta);
+ 
+-		if (test_sta_flag(sta, WLAN_STA_AUTHORIZED)) {
+-			ieee80211_vif_inc_num_mcast(sta->sdata);
+-			cfg80211_send_layer2_update(sta->sdata->dev,
+-						    sta->sta.addr);
++		if (authorized) {
++			err = sta_info_move_state(sta, IEEE80211_STA_AUTHORIZED);
++			if (err)
++				return err;
+ 		}
+ 	}
+ 
