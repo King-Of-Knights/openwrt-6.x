@@ -319,6 +319,7 @@ void nss_wifi_soc_unregister(int id)
 	WRITE_ONCE(soc->desc.rx_80211, NULL);
 	WRITE_ONCE(soc->desc.peer_stats, NULL);
 	WRITE_ONCE(soc->desc.wds_learn, NULL);
+	WRITE_ONCE(soc->desc.wds_active, NULL);
 	soc->used = false;
 	soc->pdevs = 0;
 
@@ -514,6 +515,23 @@ static void nss_wifili_peer_stats(const struct nss_wifili_soc *soc,
 	}
 }
 
+static void nss_wifili_wds_active(const struct nss_wifili_soc *soc,
+				  const struct nss_cmn_msg *ncm, u32 len)
+{
+	void (*active)(void *priv, const u16 *ast_idx, u32 n);
+	const struct nss_wifili_wds_active_info_msg *m;
+	u32 body = len - sizeof(*ncm);
+
+	active = soc ? READ_ONCE(soc->desc.wds_active) : NULL;
+	if (!active || len < sizeof(*ncm) || body < sizeof(*m))
+		return;
+
+	m = (const void *)(ncm + 1);
+	active(soc->desc.priv, m->ast_idx,
+	       min_t(u32, m->nentries,
+		     (body - sizeof(*m)) / sizeof(m->ast_idx[0])));
+}
+
 void nss_wifili_notify(struct nss_core *core, const struct nss_cmn_msg *ncm,
 		       u32 len)
 {
@@ -523,6 +541,11 @@ void nss_wifili_notify(struct nss_core *core, const struct nss_cmn_msg *ncm,
 
 	if (ncm->type == NSS_WIFILI_PEER_STATS_MSG) {
 		nss_wifili_peer_stats(soc, ncm, len);
+		return;
+	}
+
+	if (ncm->type == NSS_WIFILI_WDS_ACTIVE_INFO_MSG) {
+		nss_wifili_wds_active(soc, ncm, len);
 		return;
 	}
 

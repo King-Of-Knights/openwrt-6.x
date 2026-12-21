@@ -539,6 +539,7 @@ struct nss_ipv6_msg {
 #define NSS_WIFILI_WDS_PEER_ADD_MSG		13
 #define NSS_WIFILI_WDS_PEER_DEL_MSG		14
 #define NSS_WIFILI_WDS_PEER_MAP_MSG		15
+#define NSS_WIFILI_WDS_ACTIVE_INFO_MSG		16
 #define NSS_WIFILI_STATS_CFG_MSG		17
 #define NSS_WIFILI_LINK_DESC_INFO_MSG		20
 #define NSS_WIFILI_PEER_SECURITY_TYPE_MSG	21
@@ -663,6 +664,12 @@ struct nss_wifili_wds_peer_map_msg {
 	u16 peer_id;
 	u16 ast_idx;
 	u16 vdev_id;
+};
+
+/* The hardware indexes of the entries the firmware saw a frame from lately. */
+struct nss_wifili_wds_active_info_msg {
+	u16 nentries;
+	u16 ast_idx[];
 };
 
 struct nss_wifili_peer_security_type_msg {

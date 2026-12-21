@@ -172,6 +172,11 @@ struct nss_wifi_soc {
 	 */
 	bool (*wds_learn)(void *priv, struct net_device *dev,
 			  const struct nss_wifi_wds_learn *l);
+
+	/* The hardware indexes of the addresses behind 4-address peers that
+	 * sent lately, so that the others can be aged. Called from softirq.
+	 */
+	void (*wds_active)(void *priv, const u16 *ast_idx, u32 n);
 };
 
 /*
