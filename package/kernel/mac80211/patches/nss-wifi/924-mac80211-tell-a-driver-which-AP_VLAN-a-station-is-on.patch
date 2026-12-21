@@ -1,0 +1,51 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] mac80211: tell a driver which AP_VLAN a station is on
+
+A driver whose firmware hands up the decapsulated frames of all stations
+of an access point has to deliver each to the AP_VLAN hostapd put its
+station on. It cannot know that one: mac80211 names the access point's
+interface in every station callback. ieee80211_sta_vlan_dev() gives the
+network device of a station's AP_VLAN.
+
+[Julius: dropped ieee80211_vif_bss(), which nothing needs]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/include/net/mac80211.h
++++ b/include/net/mac80211.h
+@@ -7299,6 +7299,17 @@ struct ieee80211_sta *ieee80211_find_sta
+ 					 const u8 *addr);
+ 
+ /**
++ * ieee80211_sta_vlan_dev - the AP_VLAN network device a station is on
++ *
++ * @pubsta: the station
++ *
++ * Return: The AP_VLAN's network device, %NULL for a station on the BSS itself.
++ *
++ * Note: The device is only valid under RCU lock.
++ */
++struct net_device *ieee80211_sta_vlan_dev(struct ieee80211_sta *pubsta);
++
++/**
+  * ieee80211_sta_flow_prio - look up the user priority of a flow
+  *
+  * @pubsta: the station the flow is sent to
+--- a/net/mac80211/sta_info.c
++++ b/net/mac80211/sta_info.c
+@@ -1888,6 +1888,15 @@ struct ieee80211_sta *ieee80211_find_sta
+ }
+ EXPORT_SYMBOL(ieee80211_find_sta);
+ 
++struct net_device *ieee80211_sta_vlan_dev(struct ieee80211_sta *pubsta)
++{
++	struct sta_info *sta = container_of(pubsta, struct sta_info, sta);
++	struct ieee80211_sub_if_data *sdata = READ_ONCE(sta->sdata);
++
++	return sdata->vif.type == NL80211_IFTYPE_AP_VLAN ? sdata->dev : NULL;
++}
++EXPORT_SYMBOL(ieee80211_sta_vlan_dev);
++
+ /* powersave support code */
+ void ieee80211_sta_ps_deliver_wakeup(struct sta_info *sta)
+ {
