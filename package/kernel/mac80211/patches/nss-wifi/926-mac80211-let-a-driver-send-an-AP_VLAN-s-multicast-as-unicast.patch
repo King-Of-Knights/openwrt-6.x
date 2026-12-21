@@ -1,0 +1,59 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] mac80211: let a driver send an AP_VLAN's multicast as unicast
+
+A device whose firmware encrypts group frames with the BSS's group key
+alone cannot send a dynamic VLAN's group frames, which go under the
+VLAN's own key. IEEE80211_HW_AP_VLAN_MCAST_TO_UCAST makes an AP_VLAN send
+its ARP, IPv4 and IPv6 multicast to each of its stations as unicast,
+under the station's key, whatever the BSS's multicast_to_unicast setting.
+
+The driver cannot do this: it is given a single frame that mac80211 has
+already encrypted with the VLAN's key.
+
+[Julius: say why the driver cannot, moved before the first user]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/include/net/mac80211.h
++++ b/include/net/mac80211.h
+@@ -3225,6 +3225,11 @@ struct ieee80211_txq {
+  *	software. It must not encrypt a frame that comes without a key with
+  *	the GTK of the AP.
+  *
++ * @IEEE80211_HW_AP_VLAN_MCAST_TO_UCAST: The device cannot send a VLAN's
++ *	group-addressed frames under the VLAN's own group key, so an AP_VLAN
++ *	sends the multicast that can go as unicast that way, whatever the
++ *	BSS's multicast_to_unicast setting.
++ *
+  * @NUM_IEEE80211_HW_FLAGS: number of hardware flags, used for sizing arrays
+  */
+ enum ieee80211_hw_flags {
+@@ -3289,6 +3294,7 @@ enum ieee80211_hw_flags {
+ 	IEEE80211_HW_DEFERRED_AIRTIME_REPORT,
+ 	IEEE80211_HW_AP_REMOVAL_BEACON_HOLD,
+ 	IEEE80211_HW_SUPPORTS_AP_VLAN_GTK,
++	IEEE80211_HW_AP_VLAN_MCAST_TO_UCAST,
+ 
+ 	/* keep last, obviously */
+ 	NUM_IEEE80211_HW_FLAGS
+--- a/net/mac80211/debugfs.c
++++ b/net/mac80211/debugfs.c
+@@ -486,6 +486,7 @@ static const char *hw_flag_names[] = {
+ 	FLAG(DEFERRED_AIRTIME_REPORT),
+ 	FLAG(AP_REMOVAL_BEACON_HOLD),
+ 	FLAG(SUPPORTS_AP_VLAN_GTK),
++	FLAG(AP_VLAN_MCAST_TO_UCAST),
+ #undef FLAG
+ };
+ 
+--- a/net/mac80211/tx.c
++++ b/net/mac80211/tx.c
+@@ -4718,6 +4718,8 @@ static bool ieee80211_multicast_to_unica
+ 			return false;
+ 		if (sdata->wdev.use_4addr)
+ 			return false;
++		if (ieee80211_hw_check(&sdata->local->hw, AP_VLAN_MCAST_TO_UCAST))
++			break;
+ 		fallthrough;
+ 	case NL80211_IFTYPE_AP:
+ 		/* check runtime toggle for this bss */
