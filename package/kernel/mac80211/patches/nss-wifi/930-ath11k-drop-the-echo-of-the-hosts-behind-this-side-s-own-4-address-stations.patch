@@ -1,0 +1,183 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: drop the echo of hosts behind own 4-address stations
+
+A device that is a 4-address station upstream and also has 4-address
+stations of its own hears the hosts behind those stations again in the
+multicast its access point echoes back. The echo is dropped rather than
+passed to the bridge, also when the firmware hands it up as a frame to
+learn from, and the entry of such a host is moved upstream only by its
+unicast from there. Only a station vdev drops such echoes: on an access
+point, the multicast of a host behind one of its stations is that host's
+own.
+
+[Julius: also drop an echo that comes as a learn event]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/dp_rx.c
++++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
+@@ -2637,7 +2637,8 @@ static void ath11k_dp_rx_nss_4addr(struc
+ 		if (arsta->use_4addr_set) {
+ 			if (vlan_dev)
+ 				ath11k_wds_enter(ab, vlan_dev, arsta->arvif,
+-						 peer, host, NSS_WIFI_AST_WDS);
++						 peer, host, NSS_WIFI_AST_WDS,
++						 false);
+ 		} else if (!vlan_dev &&
+ 			   time_after64(get_jiffies_64(),
+ 					arsta->wds_asked + HZ)) {
+@@ -2777,8 +2778,9 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+ 		break;
+ 	case DP_RX_DECAP_TYPE_ETHERNET2_DIX:
+ 	case DP_RX_DECAP_TYPE_8023:
+-		/* This side's own multicast, echoed back by the access point
+-		 * of a 4-address station.
++		/* This side's own multicast, or that of a host behind one of
++		 * its stations, echoed back by the access point of a
++		 * 4-address station.
+ 		 */
+ 		if (iftype == NL80211_IFTYPE_STATION &&
+ 		    is_multicast_ether_addr(ehdr->h_dest) &&
+@@ -2788,6 +2790,8 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+ 		}
+ 		if (ehdr->h_proto == cpu_to_be16(ETH_P_PAE))
+ 			break;
++		if (iftype == NL80211_IFTYPE_STATION)
++			ath11k_wds_heard_upstream(priv, dev, ehdr->h_source);
+ 		if (iftype == NL80211_IFTYPE_AP ||
+ 		    iftype == NL80211_IFTYPE_AP_VLAN)
+ 			return ath11k_dp_rx_nss_ap(priv, dev, msdu, napi);
+--- a/drivers/net/wireless/ath/ath11k/peer.c
++++ b/drivers/net/wireless/ath/ath11k/peer.c
+@@ -124,6 +124,8 @@ struct ath11k_wds {
+ 	struct nss_wifi_wds wlan;
+ 	/* The network device its peer's frames arrive under. */
+ 	int ifindex;
++	/* Behind a station of this side's own access point. */
++	bool downstream;
+ 	bool pending;
+ 	/* The WLAN firmware was told to drop it and has not confirmed yet:
+ 	 * its unmap would take an entry made meanwhile for this one.
+@@ -395,8 +397,10 @@ static bool ath11k_wds_same_net(struct n
+  */
+ void ath11k_wds_enter(struct ath11k_base *ab, struct net_device *dev,
+ 		      const struct ath11k_vif *arvif,
+-		      const struct ath11k_peer *peer, const u8 *addr, u8 type)
++		      const struct ath11k_peer *peer, const u8 *addr, u8 type,
++		      bool group)
+ {
++	bool downstream = arvif->vif->type == NL80211_IFTYPE_AP;
+ 	struct ath11k_wds *e;
+ 
+ 	lockdep_assert_held(&ab->base_lock);
+@@ -417,6 +421,14 @@ void ath11k_wds_enter(struct ath11k_base
+ 	if (e) {
+ 		if (e->want.ast_type && !ath11k_wds_same_net(dev, e->ifindex))
+ 			return;
++		/* An access point upstream echoes the multicast it is sent
++		 * back to its 4-address stations, and the NSS firmware reports
++		 * such an echo as one of this side's; only a host's unicast
++		 * from upstream shows it has moved there.
++		 */
++		if (e->want.ast_type && e->downstream && !downstream &&
++		    (group || type == NSS_WIFI_AST_MEC))
++			return;
+ 		if (e->removing || (e->want.ast_type == type &&
+ 				    e->want.peer_id == peer->peer_id))
+ 			return;
+@@ -444,6 +456,7 @@ void ath11k_wds_enter(struct ath11k_base
+ 	e->want.pdev_id = arvif->ar->pdev->pdev_id;
+ 	e->want.ast_type = type;
+ 	e->ifindex = dev->ifindex;
++	e->downstream = downstream;
+ 	ath11k_wds_queue(ab, e);
+ }
+ 
+@@ -486,6 +499,8 @@ bool ath11k_wds_learn(void *priv, struct
+ 	if (vif->type != NL80211_IFTYPE_STATION || !wdev->use_4addr ||
+ 	    !is_valid_ether_addr(l->addr))
+ 		return false;
++	if (l->group && ath11k_wds_is_echo(ab, dev, l->addr))
++		return true;
+ 
+ 	if (l->kind == NSS_WIFI_WDS_SA && !l->addr4)
+ 		return false;
+@@ -503,7 +518,8 @@ bool ath11k_wds_learn(void *priv, struct
+ 			break;
+ 		ath11k_wds_enter(ab, dev, arvif, peer, l->addr,
+ 				 l->kind == NSS_WIFI_WDS_MEC ?
+-					NSS_WIFI_AST_MEC : NSS_WIFI_AST_WDS);
++					NSS_WIFI_AST_MEC : NSS_WIFI_AST_WDS,
++				 l->group);
+ 		break;
+ 	}
+ 
+@@ -654,7 +670,9 @@ static void ath11k_wds_unbar(struct ath1
+ 	spin_unlock_bh(&ar->ab->wds_lock);
+ }
+ 
+-/* Whether a group frame under @dev from @addr is one of this side's own. */
++/* Whether a group frame from upstream under @dev is one that this side sent
++ * there, of its own or of a host behind one of its stations.
++ */
+ bool ath11k_wds_is_echo(struct ath11k_base *ab, struct net_device *dev,
+ 			const u8 *addr)
+ {
+@@ -667,10 +685,37 @@ bool ath11k_wds_is_echo(struct ath11k_ba
+ 
+ 	e = ath11k_wds_find(ab, addr);
+ 
+-	return e && e->want.ast_type == NSS_WIFI_AST_MEC &&
++	return e && (e->want.ast_type == NSS_WIFI_AST_MEC ||
++		     (e->want.ast_type && e->downstream)) &&
+ 	       ath11k_wds_same_net(dev, e->ifindex);
+ }
+ 
++/* A host behind one of this side's own stations that sends unicast from
++ * upstream has moved there. The NSS firmware reports only an echo for it, as
++ * for its multicast that the access point upstream sends back.
++ */
++void ath11k_wds_heard_upstream(struct ath11k_base *ab, struct net_device *dev,
++			       const u8 *addr)
++{
++	struct nss_wifi_wds_learn l = {
++		.kind = NSS_WIFI_WDS_SA,
++		.addr4 = true,
++	};
++	struct ath11k_wds *e;
++
++	if (!READ_ONCE(ab->wds_count))
++		return;
++
++	scoped_guard(spinlock_bh, &ab->wds_lock) {
++		e = ath11k_wds_find(ab, addr);
++		if (!e || !e->want.ast_type || !e->downstream)
++			return;
++	}
++
++	ether_addr_copy(l.addr, addr);
++	ath11k_wds_learn(ab, dev, &l);
++}
++
+ void ath11k_peer_unmap_event(struct ath11k_base *ab, u16 peer_id)
+ {
+ 	struct ath11k_peer *peer;
+--- a/drivers/net/wireless/ath/ath11k/peer.h
++++ b/drivers/net/wireless/ath/ath11k/peer.h
+@@ -43,12 +43,15 @@ bool ath11k_wds_learn(void *priv, struct
+ 		      const struct nss_wifi_wds_learn *l);
+ void ath11k_wds_enter(struct ath11k_base *ab, struct net_device *dev,
+ 		      const struct ath11k_vif *arvif,
+-		      const struct ath11k_peer *peer, const u8 *addr, u8 type);
++		      const struct ath11k_peer *peer, const u8 *addr, u8 type,
++		      bool group);
+ void ath11k_wds_map_event(struct ath11k_base *ab, u8 vdev_id, u16 peer_id,
+ 			  const u8 *addr, u16 ast_idx);
+ void ath11k_wds_unmap_event(struct ath11k_base *ab, u16 peer_id, const u8 *addr);
+ bool ath11k_wds_is_echo(struct ath11k_base *ab, struct net_device *dev,
+ 			const u8 *addr);
++void ath11k_wds_heard_upstream(struct ath11k_base *ab, struct net_device *dev,
++			       const u8 *addr);
+ void ath11k_wds_work(struct work_struct *work);
+ void ath11k_wds_stop(struct ath11k_base *ab);
+ void ath11k_wds_radio_gone(struct ath11k *ar);
