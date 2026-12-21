@@ -769,7 +769,8 @@ bool nss_mesh_recv(struct nss_core *core, struct napi_struct *napi,
 
 	/* The metadata is in the headroom, so the payload starts past it. */
 	md = which == 2 ? NSS_WIFI_VDEV_PER_PACKET_METADATA_OFFSET +
-			  sizeof(struct nss_wifi_vdev_per_packet_metadata) :
+			  offsetofend(struct nss_wifi_vdev_per_packet_metadata,
+				      pkt_type) :
 			  NSS_WIFI_MESH_ENCAP_METADATA_OFFSET_TYPE +
 			  sizeof(struct nss_wifi_mesh_encap_ext_pkt_metadata);
 
