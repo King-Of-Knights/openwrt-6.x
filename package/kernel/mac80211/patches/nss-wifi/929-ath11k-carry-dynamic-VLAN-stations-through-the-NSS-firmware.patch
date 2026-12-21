@@ -1,0 +1,69 @@
+From: Mihai Vultur <xanto@egaming.ro>
+Subject: [PATCH] ath11k: carry dynamic VLAN stations through NSS
+
+The stations hostapd puts on a dynamic VLAN, as with PPSK, share an
+AP_VLAN without a node of its own: their frames come up under the access
+point, and no flow of the AP_VLAN can be offloaded. Give the AP_VLAN the
+firmware's VLAN node and move its stations onto it.
+
+[Julius: a node for every AP_VLAN, whatever its name]
+Signed-off-by: Mihai Vultur <xanto@egaming.ro>
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/drivers/net/wireless/ath/ath11k/mac.c
++++ b/drivers/net/wireless/ath/ath11k/mac.c
+@@ -3591,11 +3591,12 @@ static int ath11k_nss_sta_vlan_begin(str
+ 	return 0;
+ }
+ 
+-/* Give an authorised station its AP_VLAN's node, which only a 4-address
+- * AP_VLAN has, being of a single station. The firmware moves no other peer
+- * than an authorised one. Without a node its frames are sorted by
+- * ath11k_dp_rx_nss_ap(), and ath11k_mac_op_tx() sends it those for its own
+- * address only.
++/* Move an authorised station onto its AP_VLAN's node, made with the first
++ * station and kept by the NSS driver until the AP_VLAN goes. A 4-address
++ * AP_VLAN has a node of another type, being of a single station. The firmware
++ * moves no other peer than an authorised one. Without a node its frames are
++ * sorted by ath11k_dp_rx_nss_ap(), and ath11k_mac_op_tx() sends it those for
++ * its own address only.
+  */
+ static void ath11k_nss_sta_vlan_node(struct ath11k_vif *arvif,
+ 				     struct ath11k_sta *arsta,
+@@ -3609,17 +3610,17 @@ static void ath11k_nss_sta_vlan_node(str
+ 		return;
+ 
+ 	dev = ieee80211_sta_vlan_dev(sta);
+-	if (!dev->ieee80211_ptr->use_4addr)
+-		return;
+-
+-	if_num = nss_wifi_wds_vlan_register(dev, arvif->nss_ifnum, peer_id,
+-					    sta->addr);
++	if (dev->ieee80211_ptr->use_4addr)
++		if_num = nss_wifi_wds_vlan_register(dev, arvif->nss_ifnum,
++						    peer_id, sta->addr);
++	else
++		if_num = nss_wifi_vlan_register(dev, arvif->nss_ifnum);
+ 	ret = if_num;
+ 	if (if_num >= 0)
+ 		ret = nss_wifi_peer_vlan(ab->nss_soc, peer_id, if_num, true);
+ 	if (ret) {
+-		ath11k_warn(ab, "no node for %pM on %s, hosts behind it are not reached: %d\n",
+-			    sta->addr, netdev_name(dev), ret);
++		ath11k_warn(ab, "no NSS node for %pM on %s: %d\n", sta->addr,
++			    netdev_name(dev), ret);
+ 		return;
+ 	}
+ 	WRITE_ONCE(arsta->nss_vlan_ifnum, if_num);
+@@ -7045,9 +7046,8 @@ static void ath11k_mac_op_tx(struct ieee
+ 	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
+ 		struct sk_buff *orig = skb;
+ 
+-		/* Encrypted here is an AP_VLAN's multicast, under a group
+-		 * key the firmware does not hold: it would send it under the
+-		 * BSS's.
++		/* Encrypted here is a VLAN's multicast that could not go as
++		 * unicast: the firmware would send it under the BSS's key.
+ 		 */
+ 		if (!(info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP) && !key &&
+ 		    ieee80211_has_protected(hdr->frame_control)) {
