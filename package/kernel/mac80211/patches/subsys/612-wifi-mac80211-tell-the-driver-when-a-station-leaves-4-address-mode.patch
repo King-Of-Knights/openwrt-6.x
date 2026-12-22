@@ -1,0 +1,33 @@
+From: Julius Bairaktaris <julius@bairaktaris.de>
+Date: Tue, 22 Dec 2026 22:50:07 +0100
+Subject: [PATCH] wifi: mac80211: tell the driver when a station leaves 4-address mode
+
+A driver that offloads the 802.11 header learns through sta_set_4addr()
+that a station was moved to a 4-address AP_VLAN interface. It is not told
+when the station is moved to an interface without 4-address mode, and goes
+on building frames with four addresses for it.
+
+Call sta_set_4addr() for that change too. mt7915 and mt7996 clear their
+setting then; ath12k acts on the first call only.
+
+Fixes: 1ff4e8f2dec8 ("mac80211: notify the driver when a sta uses 4-address mode")
+Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
+---
+--- a/net/mac80211/cfg.c
++++ b/net/mac80211/cfg.c
+@@ -3302,9 +3302,14 @@ static int ieee80211_change_station(stru
+ 		}
+ 
+ 		if (sta->sdata->vif.type == NL80211_IFTYPE_AP_VLAN &&
+-		    sta->sdata->u.vlan.sta)
++		    sta->sdata->u.vlan.sta) {
+ 			RCU_INIT_POINTER(sta->sdata->u.vlan.sta, NULL);
+ 
++			if (!params->vlan->ieee80211_ptr->use_4addr)
++				drv_sta_set_4addr(local, sta->sdata, &sta->sta,
++						  false);
++		}
++
+ 		if (test_sta_flag(sta, WLAN_STA_AUTHORIZED))
+ 			ieee80211_vif_dec_num_mcast(sta->sdata);
+ 

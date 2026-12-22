@@ -71,7 +71,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (arvif->bcca_zero_sent)
  			arvif->do_not_send_tmpl = true;
  		else
-@@ -6672,6 +6680,26 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6664,6 +6672,26 @@ static void ath11k_mac_op_tx(struct ieee
  	 * which is what makes the check it performs vacuous rather than
  	 * wrong.
  	 */
@@ -98,7 +98,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
  		struct sk_buff *orig = skb;
  
-@@ -7030,6 +7058,50 @@ static u8 ath11k_nss_vdev_mode(struct at
+@@ -7022,6 +7050,50 @@ static u8 ath11k_nss_vdev_mode(struct at
  	return ATH11K_HW_TXRX_NATIVE_WIFI;
  }
  
@@ -149,7 +149,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  /* The firmware owns the radio's rings, so an interface it does not take
   * cannot carry data at all and is refused.
   */
-@@ -7044,13 +7116,22 @@ static int ath11k_nss_vdev_register(stru
+@@ -7036,13 +7108,22 @@ static int ath11k_nss_vdev_register(stru
  	if (!wdev || !wdev->netdev)
  		return 0;
  
@@ -179,7 +179,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (ret < 0) {
  		ath11k_warn(ar->ab, "failed to give vdev %d to the NSS firmware: %d\n",
  			    arvif->vdev_id, ret);
-@@ -10355,6 +10436,44 @@ static int ath11k_mac_op_net_setup_tc(st
+@@ -10350,6 +10431,44 @@ static int ath11k_mac_op_net_setup_tc(st
   * The subsystem only asks once it has resolved the destination to a
   * station it holds.
   */
@@ -224,7 +224,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static int ath11k_mac_op_net_fill_forward_path(struct ieee80211_hw *hw,
  					       struct ieee80211_vif *vif,
  					       struct ieee80211_sta *sta,
-@@ -10411,6 +10530,7 @@ static const struct ieee80211_ops ath11k
+@@ -10406,6 +10525,7 @@ static const struct ieee80211_ops ath11k
  	.flush_sta			= ath11k_mac_op_flush_sta,
  	.sta_statistics			= ath11k_mac_op_sta_statistics,
  	.net_setup_tc			= ath11k_mac_op_net_setup_tc,

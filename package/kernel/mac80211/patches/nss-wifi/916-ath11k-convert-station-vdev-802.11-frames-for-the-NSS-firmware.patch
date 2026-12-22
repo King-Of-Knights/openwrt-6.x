@@ -12,7 +12,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -6724,11 +6724,12 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6716,11 +6716,12 @@ static void ath11k_mac_op_tx(struct ieee
  	 * The conversion is the subsystem's own, and it is written for the
  	 * receiving side: it refuses a frame travelling away from the
  	 * distribution system on an access point, which is every frame an
@@ -30,7 +30,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	 */
  	/* A mesh device carries 802.11, without the QoS control the
  	 * hardware inserts itself.
-@@ -6755,6 +6756,8 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6747,6 +6748,8 @@ static void ath11k_mac_op_tx(struct ieee
  
  		if (!(info_flags & IEEE80211_TX_CTL_HW_80211_ENCAP) &&
  		    ieee80211_data_to_8023(skb, hdr->addr1,
