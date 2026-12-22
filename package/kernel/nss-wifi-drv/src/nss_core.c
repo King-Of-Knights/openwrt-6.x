@@ -595,13 +595,18 @@ static void nss_core_halt(struct nss_core *core)
  * unconfigured pool is unbounded the other way: the firmware accepted 82242
  * buffers, 329 MB of slab on a 411 MB box, within ten seconds of the core
  * booting. The Wi-Fi data plane's own share of it is declared separately,
- * through nss_wifi_pool_set(). The ceiling is that share plus the 8192 the
- * connections and the exception path take; the firmware fills whatever
- * ceiling it is given, and each buffer costs a 4 KB slab object.
+ * through nss_wifi_pool_set(). The ceiling is what the radios' receive rings
+ * hold plus a reserve for the connections, the exception path and the frames
+ * in flight. With 8192 in reserve the firmware still refused one or two rules
+ * in a thousand under load. It fills whatever ceiling it is given, and each
+ * buffer costs a 4 KB slab object.
  */
-static unsigned int nss_pool_size = 16384;
+#define NSS_POOL_RESERVE	10240
+#define NSS_POOL_MIN		16384
+
+static unsigned int nss_pool_size;
 module_param_named(pool_size, nss_pool_size, uint, 0644);
-MODULE_PARM_DESC(pool_size, "empty buffers the host will lend the firmware");
+MODULE_PARM_DESC(pool_size, "empty buffers the host will lend the firmware (0: from the receive rings)");
 
 static unsigned int nss_pool_low = 4352;
 module_param_named(pool_low, nss_pool_low, uint, 0644);
@@ -613,12 +618,15 @@ MODULE_PARM_DESC(pool_low, "buffers below which the firmware asks for more");
  */
 unsigned int nss_pool_ceiling(void)
 {
+	unsigned int size = nss_pool_size;
+
+	if (!size)
+		size = max(nss_wifili_rx_entries() + NSS_POOL_RESERVE,
+			   NSS_POOL_MIN);
 	if (nss_pool_low < NSS_RING_ENTRIES)
 		nss_pool_low = NSS_RING_ENTRIES;
-	if (nss_pool_size < 2 * nss_pool_low)
-		nss_pool_size = 2 * nss_pool_low;
 
-	return nss_pool_size;
+	return max(size, 2 * nss_pool_low);
 }
 
 #define NSS_N2H_RPS_CFG			1
@@ -733,10 +741,11 @@ static void nss_accel_in_core(struct nss_core *core)
 static void nss_pool_configure(struct nss_core *core)
 {
 	struct nss_n2h_payload_info p = {};
+	u32 size = core->lent_size / 2;	/* see nss_rings_start() */
 	int ret;
 
-	ret = nss_pool_set(core, nss_pool_ceiling());
-	dev_info(core->dev, "payload pool set to %u: %d\n", nss_pool_size, ret);
+	ret = nss_pool_set(core, size);
+	dev_info(core->dev, "payload pool set to %u: %d\n", size, ret);
 
 	p.cm.interface = NSS_INTERFACE_N2H;
 	p.cm.type = NSS_N2H_GET_WATER_MARK;

@@ -507,6 +507,7 @@ void nss_msg_seen(struct nss_core *core, const struct nss_cmn_msg *ncm,
 		  u32 len);
 int nss_wifili_probe(struct nss_core *core, struct seq_file *s);
 int nss_wifili_start(struct seq_file *s);
+u32 nss_wifili_rx_entries(void);
 void nss_wifili_resume(struct nss_core *core);
 void nss_wifili_halted(struct nss_core *core);
 bool nss_wifili_reset(struct nss_core *core, bool started);

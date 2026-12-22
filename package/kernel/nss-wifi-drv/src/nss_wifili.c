@@ -348,6 +348,32 @@ static bool nss_wifili_described(const struct nss_wifili_soc *soc)
 	return soc->used && soc->pdevs == soc->desc.num_pdevs;
 }
 
+/* The most receive ring entries the radios have described at once. It does not
+ * drop when they are reset, because the core boots again as soon as one instance
+ * is back.
+ */
+static u32 nss_wifili_rx_entries_max;
+
+u32 nss_wifili_rx_entries(void)
+{
+	return READ_ONCE(nss_wifili_rx_entries_max);
+}
+
+static void nss_wifili_rx_entries_update(void)
+{
+	u32 sum = 0;
+	int i, j;
+
+	lockdep_assert_held(&nss_wifili_lock);
+
+	for (i = 0; i < ARRAY_SIZE(nss_wifili_socs); i++)
+		for (j = 0; j < nss_wifili_socs[i].pdevs; j++)
+			sum += nss_wifili_socs[i].pdev[j].rxdma.num_entries;
+
+	if (sum > nss_wifili_rx_entries_max)
+		WRITE_ONCE(nss_wifili_rx_entries_max, sum);
+}
+
 int nss_wifi_pdev_register(int id, const struct nss_wifi_pdev *pdev)
 {
 	struct nss_wifili_soc *soc;
@@ -359,6 +385,7 @@ int nss_wifi_pdev_register(int id, const struct nss_wifi_pdev *pdev)
 		return -EINVAL;
 
 	soc->pdev[soc->pdevs++] = *pdev;
+	nss_wifili_rx_entries_update();
 
 	pr_info("nss-wifi-drv: radio %u rxdma id %u base %#x x%u hw %#x/%#x swdesc %u\n",
 		pdev->radio_id, pdev->rxdma.id, pdev->rxdma.base,
