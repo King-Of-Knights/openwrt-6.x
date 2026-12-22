@@ -14,7 +14,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -7159,15 +7159,19 @@ static int ath11k_mac_setup_vdev_create_
+@@ -7165,15 +7165,19 @@ static int ath11k_mac_setup_vdev_create_
   * what the hardware encapsulation and decapsulation this driver has already
   * been told to use produce.
   */
@@ -39,7 +39,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		return ATH11K_HW_TXRX_ETHERNET;
  	if (test_bit(ATH11K_FLAG_RAW_MODE, &ab->dev_flags))
  		return ATH11K_HW_TXRX_RAW;
-@@ -7280,13 +7284,8 @@ static void ath11k_mac_op_update_vif_off
+@@ -7286,13 +7290,8 @@ static void ath11k_mac_op_update_vif_off
  		vif->offload_flags &= ~(IEEE80211_OFFLOAD_ENCAP_ENABLED |
  					IEEE80211_OFFLOAD_DECAP_ENABLED);
  
@@ -55,7 +55,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	ret = ath11k_wmi_vdev_set_param_cmd(ar, arvif->vdev_id,
  					    param_id, param_value);
  	if (ret) {
-@@ -7296,13 +7295,8 @@ static void ath11k_mac_op_update_vif_off
+@@ -7308,13 +7307,8 @@ static void ath11k_mac_op_update_vif_off
  	}
  
  	param_id = WMI_VDEV_PARAM_RX_DECAP_TYPE;

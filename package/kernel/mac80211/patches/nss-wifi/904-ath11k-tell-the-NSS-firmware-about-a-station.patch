@@ -61,7 +61,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	int ret, fbret;
  
  	lockdep_assert_held(&ar->conf_mutex);
-@@ -457,9 +479,35 @@ int ath11k_peer_create(struct ath11k *ar
+@@ -460,9 +482,35 @@ int ath11k_peer_create(struct ath11k *ar
  
  	ar->num_peers++;
  
