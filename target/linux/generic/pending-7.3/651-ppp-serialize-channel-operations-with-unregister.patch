@@ -1,0 +1,230 @@
+From: Haoli Zhang <26031212468@stu.xidian.edu.cn>
+Date: Sat, 19 Dec 2026 01:39:31 +0800
+Subject: [PATCH net v3] ppp: serialize channel operations with unregister
+
+The channel unregister path disconnects a channel before clearing
+pch->chan. A concurrent PPPIOCDISCONN can clear pch->ppp before removing
+pch->clist and waiting for network readers. Unregister can then see a
+disconnected channel and clear pch->chan while readers may still use it.
+
+Serialize PPPIOCCONNECT and PPPIOCDISCONN with unregister using chan_sem.
+Hold it in unregister across disconnect and clearing pch->chan, so an
+in-flight disconnect completes list removal and synchronize_net() before
+the channel driver can release its ppp_channel.
+
+Bridge setup updates both endpoints in stages and can race with unregister.
+Serialize bridge and unbridge control operations with the teardown state
+transition using ppp_bridge_mutex. This global mutex keeps a bridge setup
+from being interrupted between its endpoint updates; it is only used by
+bridge, unbridge and teardown control paths, not packet forwarding.
+
+Under all_channels_lock, mark the channel dead under upl and remove it
+from the lookup lists as one transition. A PPPIOCATTCHAN lookup therefore
+either takes its reference before the dead mark and list removal, or can
+no longer find the channel. Bridge setup checks both endpoints under upl
+and fails if either is dead. A bridge either completes before teardown and
+is removed by unregister, or sees the dead state and fails.
+
+Fixes: 6a196e83a1a7 ("ppp: disconnect channel before nullifying pch->chan")
+Reported-by: syzbot+6b18da3ef22e33061add@syzkaller.appspotmail.com
+Closes: https://syzkaller.appspot.com/bug?extid=6b18da3ef22e33061add
+Co-developed-by: Jinning Zhang <25031212117@stu.xidian.edu.cn>
+Signed-off-by: Jinning Zhang <25031212117@stu.xidian.edu.cn>
+Co-developed-by: Bin Yu <byu@xidian.edu.cn>
+Signed-off-by: Bin Yu <byu@xidian.edu.cn>
+Signed-off-by: Haoli Zhang <26031212468@stu.xidian.edu.cn>
+Link: https://lore.kernel.org/all/20261218173931.653590-1-26031212468@stu.xidian.edu.cn/
+---
+--- a/drivers/net/ppp/ppp_generic.c
++++ b/drivers/net/ppp/ppp_generic.c
+@@ -175,13 +175,13 @@ struct channel {
+ 	struct ppp_file	file;		/* stuff for read/write/poll */
+ 	struct list_head list;		/* link in all/new_channels list */
+ 	struct ppp_channel *chan;	/* public channel data structure */
+-	struct mutex chan_sem;		/* protects `chan' during chan ioctl */
++	struct mutex chan_sem;		/* protects chan ioctls; serializes with unregister */
+ 	spinlock_t	downl;		/* protects `chan', file.xq dequeue */
+ 	struct ppp __rcu *ppp;		/* ppp unit we're connected to */
+ 	struct net	*chan_net;	/* the net channel belongs to */
+ 	netns_tracker	ns_tracker;
+ 	struct list_head clist;		/* link in list of channels per unit */
+-	spinlock_t	upl;		/* protects `ppp' and 'bridge' */
++	spinlock_t	upl;		/* protects ppp, bridge and channel teardown state */
+ 	struct channel __rcu *bridge;	/* "bridged" ppp channel */
+ 	struct rcu_head rcu;		/* for RCU-deferred free of the channel */
+ #ifdef CONFIG_PPP_MULTILINK
+@@ -208,6 +208,8 @@ struct ppp_config {
+  */
+ 
+ static DEFINE_MUTEX(ppp_mutex);
++/* Serializes bridge changes with channel dead-state updates. */
++static DEFINE_MUTEX(ppp_bridge_mutex);
+ static atomic_t ppp_unit_count = ATOMIC_INIT(0);
+ static atomic_t channel_count = ATOMIC_INIT(0);
+ 
+@@ -640,17 +642,33 @@ static struct bpf_prog *compat_ppp_get_f
+  */
+ static int ppp_bridge_channels(struct channel *pch, struct channel *pchb)
+ {
++	struct channel *bridge;
++	int ret = -EALREADY;
++
++	if (pch == pchb)
++		return ret;
++
++	mutex_lock(&ppp_bridge_mutex);
+ 	spin_lock(&pch->upl);
++	if (pch->file.dead) {
++		ret = -ENODEV;
++		goto err_pch;
++	}
+ 	if (rcu_dereference_protected(pch->ppp, lockdep_is_held(&pch->upl)) ||
+ 	    rcu_dereference_protected(pch->bridge, lockdep_is_held(&pch->upl))) {
+ 		spin_unlock(&pch->upl);
+-		return -EALREADY;
++		goto out_unlock;
+ 	}
+ 	refcount_inc(&pchb->file.refcnt);
+ 	rcu_assign_pointer(pch->bridge, pchb);
+ 	spin_unlock(&pch->upl);
+ 
+ 	spin_lock(&pchb->upl);
++	if (pchb->file.dead) {
++		ret = -ENODEV;
++		spin_unlock(&pchb->upl);
++		goto err_unset;
++	}
+ 	if (rcu_dereference_protected(pchb->ppp, lockdep_is_held(&pchb->upl)) ||
+ 	    rcu_dereference_protected(pchb->bridge, lockdep_is_held(&pchb->upl))) {
+ 		spin_unlock(&pchb->upl);
+@@ -660,45 +678,51 @@ static int ppp_bridge_channels(struct ch
+ 	rcu_assign_pointer(pchb->bridge, pch);
+ 	spin_unlock(&pchb->upl);
+ 
+-	return 0;
++	ret = 0;
++	goto out_unlock;
+ 
+ err_unset:
+ 	spin_lock(&pch->upl);
+-	/* Re-read pch->bridge with upl held in case it was modified concurrently */
+-	pchb = rcu_dereference_protected(pch->bridge, lockdep_is_held(&pch->upl));
++	bridge = rcu_dereference_protected(pch->bridge, lockdep_is_held(&pch->upl));
+ 	RCU_INIT_POINTER(pch->bridge, NULL);
+ 	spin_unlock(&pch->upl);
++	mutex_unlock(&ppp_bridge_mutex);
+ 	synchronize_rcu();
+ 
+-	if (pchb)
+-		ppp_release_channel(pchb);
++	if (bridge)
++		ppp_release_channel(bridge);
++
++	return ret;
+ 
+-	return -EALREADY;
++err_pch:
++	spin_unlock(&pch->upl);
++out_unlock:
++	mutex_unlock(&ppp_bridge_mutex);
++	return ret;
+ }
+ 
+ static int ppp_unbridge_channels(struct channel *pch)
+ {
+ 	struct channel *pchb, *pchbb;
+ 
++	mutex_lock(&ppp_bridge_mutex);
+ 	spin_lock(&pch->upl);
+ 	pchb = rcu_dereference_protected(pch->bridge, lockdep_is_held(&pch->upl));
+ 	if (!pchb) {
+ 		spin_unlock(&pch->upl);
++		mutex_unlock(&ppp_bridge_mutex);
+ 		return -EINVAL;
+ 	}
+ 	RCU_INIT_POINTER(pch->bridge, NULL);
+ 	spin_unlock(&pch->upl);
+ 
+-	/* Only modify pchb if phcb->bridge points back to pch.
+-	 * If not, it implies that there has been a race unbridging (and possibly
+-	 * even rebridging) pchb.  We should leave pchb alone to avoid either a
+-	 * refcount underflow, or breaking another established bridge instance.
+-	 */
++	/* Only modify pchb if pchb->bridge points back to pch. */
+ 	spin_lock(&pchb->upl);
+ 	pchbb = rcu_dereference_protected(pchb->bridge, lockdep_is_held(&pchb->upl));
+ 	if (pchbb == pch)
+ 		RCU_INIT_POINTER(pchb->bridge, NULL);
+ 	spin_unlock(&pchb->upl);
++	mutex_unlock(&ppp_bridge_mutex);
+ 
+ 	synchronize_rcu();
+ 
+@@ -755,11 +779,15 @@ static long ppp_ioctl(struct file *file,
+ 		case PPPIOCCONNECT:
+ 			if (get_user(unit, p))
+ 				break;
++			mutex_lock(&pch->chan_sem);
+ 			err = ppp_connect_channel(pch, unit);
++			mutex_unlock(&pch->chan_sem);
+ 			break;
+ 
+ 		case PPPIOCDISCONN:
++			mutex_lock(&pch->chan_sem);
+ 			err = ppp_disconnect_channel(pch);
++			mutex_unlock(&pch->chan_sem);
+ 			break;
+ 
+ 		case PPPIOCBRIDGECHAN:
+@@ -3091,27 +3119,30 @@ ppp_unregister_channel(struct ppp_channe
+ 		return;		/* should never happen */
+ 
+ 	chan->ppp = NULL;
+-
++	pn = ppp_pernet(pch->chan_net);
++	mutex_lock(&pch->chan_sem);
++	mutex_lock(&ppp_bridge_mutex);
++	spin_lock_bh(&pn->all_channels_lock);
++	spin_lock(&pch->upl);
++	pch->file.dead = 1;
++	list_del(&pch->list);
++	spin_unlock(&pch->upl);
++	spin_unlock_bh(&pn->all_channels_lock);
++	mutex_unlock(&ppp_bridge_mutex);
+ 	/*
+-	 * This ensures that we have returned from any calls into
+-	 * the channel's start_xmit or ioctl routine before we proceed.
++	 * Wait for channel ioctls before disconnecting. This also makes
++	 * unregister wait for a concurrent PPPIOCDISCONN to finish unlinking
++	 * the channel and its synchronize_net().
+ 	 */
+ 	ppp_disconnect_channel(pch);
+-	mutex_lock(&pch->chan_sem);
+ 	spin_lock_bh(&pch->downl);
+ 	pch->chan = NULL;
+ 	spin_unlock_bh(&pch->downl);
+-	mutex_unlock(&pch->chan_sem);
+-
+-	pn = ppp_pernet(pch->chan_net);
+-	spin_lock_bh(&pn->all_channels_lock);
+-	list_del(&pch->list);
+-	spin_unlock_bh(&pn->all_channels_lock);
+ 
+ 	ppp_unbridge_channels(pch);
+ 
+-	pch->file.dead = 1;
+ 	wake_up_interruptible(&pch->file.rwait);
++	mutex_unlock(&pch->chan_sem);
+ 
+ 	ppp_release_channel(pch);
+ }
+@@ -3603,6 +3634,9 @@ ppp_connect_channel(struct channel *pch,
+ 		goto out;
+ 	dev = netdev_from_priv(ppp);
+ 	spin_lock(&pch->upl);
++	ret = -ENOTCONN;
++	if (pch->file.dead)
++		goto outl;
+ 	ret = -EINVAL;
+ 	if (rcu_dereference_protected(pch->ppp, lockdep_is_held(&pch->upl)) ||
+ 	    rcu_dereference_protected(pch->bridge, lockdep_is_held(&pch->upl)))
