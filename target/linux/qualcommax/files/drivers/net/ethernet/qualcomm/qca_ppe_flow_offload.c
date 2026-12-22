@@ -4650,8 +4650,7 @@ static int ppe_flow_offload_replace(struct ppe_flow_block *fb,
 		}
 	}
 
-	if (!data.odev || !is_valid_ether_addr(data.eth.h_source) ||
-	    !is_valid_ether_addr(data.eth.h_dest))
+	if (!data.odev)
 		return ppe_flow_reject(priv, PPE_REJECT_L2);
 
 	i = ppe_flow_port_by_ifindex(priv, dev_net(data.odev),
@@ -4685,6 +4684,11 @@ static int ppe_flow_offload_replace(struct ppe_flow_block *fb,
 						 data.odev->ifindex) < 0 &&
 			ppe_flow_fw_takes(priv, f);
 	}
+
+	/* The firmware writes the header of a steered flow. */
+	if (!steer && (!is_valid_ether_addr(data.eth.h_source) ||
+		       !is_valid_ether_addr(data.eth.h_dest)))
+		return ppe_flow_reject(priv, PPE_REJECT_L2);
 
 	switch (data.addr_type) {
 	case FLOW_DISSECTOR_KEY_IPV4_ADDRS: {
