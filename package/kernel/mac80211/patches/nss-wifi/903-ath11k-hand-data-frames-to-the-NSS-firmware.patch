@@ -36,7 +36,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -67,6 +67,7 @@ extern bool ath11k_nss_offload;
+@@ -71,6 +71,7 @@ extern bool ath11k_nss_offload;
  extern bool ath11k_nss_prefill;
  extern bool ath11k_nss_hash;
  extern bool ath11k_nss_keep_mask;
@@ -44,7 +44,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  #define ATH11K_SCAN_TIMEOUT_HZ (20 * HZ)
  
-@@ -378,6 +379,9 @@ struct ath11k_vif {
+@@ -383,6 +384,9 @@ struct ath11k_vif {
  	u8 hal_addr_search_flags;
  	u8 search_type;
  
@@ -54,7 +54,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct ath11k *ar;
  	struct ieee80211_vif *vif;
  
-@@ -561,6 +565,8 @@ struct ath11k_sta {
+@@ -569,6 +573,8 @@ struct ath11k_sta {
  	struct rate_info txrate;
  	u32 peer_nss;
  	struct rate_info last_txrate;
@@ -81,7 +81,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		     HTT_RX_FILTER_TLV_FLAGS_PPDU_END_STATUS_DONE,
  	.pkt_filter_flags0 = HTT_RX_FP_MGMT_FILTER_FLAGS0,
  	.pkt_filter_flags1 = HTT_RX_FP_MGMT_FILTER_FLAGS1,
-@@ -6687,14 +6689,57 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6769,14 +6771,57 @@ static void ath11k_mac_op_tx(struct ieee
  		return;
  	}
  
@@ -147,7 +147,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		return;
  	}
  
-@@ -7001,6 +7046,61 @@ static int ath11k_mac_setup_vdev_create_
+@@ -7083,6 +7128,61 @@ static int ath11k_mac_setup_vdev_create_
  	return 0;
  }
  
@@ -209,7 +209,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void ath11k_mac_op_update_vif_offload(struct ieee80211_hw *hw,
  					     struct ieee80211_vif *vif)
  {
-@@ -7253,6 +7353,7 @@ static int ath11k_mac_op_add_interface(s
+@@ -7335,6 +7435,7 @@ static int ath11k_mac_op_add_interface(s
  
  	arvif->ar = ar;
  	arvif->vif = vif;
@@ -217,9 +217,9 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	INIT_LIST_HEAD(&arvif->list);
  	INIT_WORK(&arvif->bcn_tx_work, ath11k_mac_bcn_tx_work);
-@@ -7338,6 +7439,12 @@ static int ath11k_mac_op_add_interface(s
- 
+@@ -7421,6 +7522,12 @@ static int ath11k_mac_op_add_interface(s
  	ath11k_mac_op_update_vif_offload(hw, vif);
+ 	ath11k_mac_enable_group_keys(arvif);
  
 +	if (ab->nss_offload) {
 +		ret = ath11k_nss_vdev_register(arvif, vif);
@@ -230,7 +230,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	nss = get_num_chains(ar->cfg_tx_chainmask) ? : 1;
  	ret = ath11k_wmi_vdev_set_param_cmd(ar, arvif->vdev_id,
  					    WMI_VDEV_PARAM_NSS, nss);
-@@ -7520,6 +7627,17 @@ static void ath11k_mac_op_remove_interfa
+@@ -7603,6 +7710,17 @@ static void ath11k_mac_op_remove_interfa
  				    arvif->vdev_id, ret);
  	}
  
@@ -248,7 +248,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	ret = ath11k_mac_vdev_delete(ar, arvif);
  	if (ret) {
  		ath11k_warn(ab, "failed to delete vdev %d: %d\n",
-@@ -9594,6 +9712,11 @@ static void ath11k_mac_op_sta_statistics
+@@ -9677,6 +9795,11 @@ static void ath11k_mac_op_sta_statistics
  		sinfo->filled |= BIT_ULL(NL80211_STA_INFO_TX_BITRATE);
  	}
  

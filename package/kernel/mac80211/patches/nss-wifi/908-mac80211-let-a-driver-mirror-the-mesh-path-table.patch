@@ -113,7 +113,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  };
  
  #define IEEE80211_NAN_MAX_CHANNELS 3
-@@ -4810,6 +4886,8 @@ struct ieee80211_flow_stats {
+@@ -4822,6 +4898,8 @@ struct ieee80211_flow_stats {
   *	to use rx decapsulation offload
   * @sta_set_airtime_weight: Called to notify the driver of a change to a
   *	station's airtime fairness weight, so it can be programmed in hardware.
@@ -122,7 +122,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
   * @add_twt_setup: Update hw with TWT agreement parameters received from the peer.
   *	This callback allows the hw to check if requested parameters
   *	are supported and if there is enough room for a new agreement.
-@@ -5359,6 +5437,10 @@ struct ieee80211_ops {
+@@ -5371,6 +5449,10 @@ struct ieee80211_ops {
  	void (*sta_set_airtime_weight)(struct ieee80211_hw *hw,
  				       struct ieee80211_vif *vif,
  				       struct ieee80211_sta *sta, u16 weight);
@@ -133,7 +133,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	void (*add_twt_setup)(struct ieee80211_hw *hw,
  			      struct ieee80211_sta *sta,
  			      struct ieee80211_twt_setup *twt);
-@@ -8737,4 +8819,29 @@ bool ieee80211_vif_nan_started(struct ie
+@@ -8749,4 +8831,29 @@ bool ieee80211_vif_nan_started(struct ie
   * Return: 0 if success and non-zero on error
   */
  int ieee80211_encrypt_tx_skb(struct sk_buff *skb);

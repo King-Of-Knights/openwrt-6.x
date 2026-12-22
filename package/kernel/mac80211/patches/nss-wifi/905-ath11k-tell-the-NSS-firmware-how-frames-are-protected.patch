@@ -27,7 +27,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  #include <net/cfg80211.h>
  #include <linux/etherdevice.h>
  #include <linux/bitfield.h>
-@@ -4553,6 +4554,7 @@ static int ath11k_mac_op_set_key(struct
+@@ -4628,6 +4629,7 @@ static int ath11k_mac_op_set_key(struct
  	const u8 *peer_addr;
  	int ret = 0;
  	u32 flags = 0;
@@ -35,7 +35,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	/* BIP needs to be done in software */
  	if (key->cipher == WLAN_CIPHER_SUITE_AES_CMAC ||
-@@ -4680,6 +4682,10 @@ static int ath11k_mac_op_set_key(struct
+@@ -4760,6 +4762,10 @@ static int ath11k_mac_op_set_key(struct
  	spin_lock_bh(&ab->base_lock);
  	peer = ath11k_peer_find(ab, arvif->vdev_id, peer_addr);
  	if (peer && cmd == SET_KEY) {
@@ -46,7 +46,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		peer->keys[key->keyidx] = key;
  		if (key->flags & IEEE80211_KEY_FLAG_PAIRWISE) {
  			peer->ucast_keyidx = key->keyidx;
-@@ -4727,6 +4733,33 @@ static int ath11k_mac_op_set_key(struct
+@@ -4807,6 +4813,33 @@ static int ath11k_mac_op_set_key(struct
  
  	spin_unlock_bh(&ab->base_lock);
  
@@ -80,7 +80,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  exit:
  	mutex_unlock(&ar->conf_mutex);
  	return ret;
-@@ -10219,6 +10252,7 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10302,6 +10335,7 @@ static int ath11k_mac_op_sta_state(struc
  	struct cur_regulatory_info *reg_info;
  	struct ath11k_peer *peer;
  	bool use_4addr;
@@ -88,7 +88,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	int ret = 0;
  
  	/* cancel must be done outside the mutex to avoid deadlock */
-@@ -10289,9 +10323,18 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10372,9 +10406,18 @@ static int ath11k_mac_op_sta_state(struc
  		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
  		if (peer)
  			peer->is_authorized = true;
@@ -107,7 +107,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (vif->type == NL80211_IFTYPE_STATION && arvif->is_up) {
  			ret = ath11k_wmi_set_peer_param(ar, sta->addr,
  							arvif->vdev_id,
-@@ -10334,8 +10377,12 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10417,8 +10460,12 @@ static int ath11k_mac_op_sta_state(struc
  		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
  		if (peer)
  			peer->is_authorized = false;

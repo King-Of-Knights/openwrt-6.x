@@ -83,7 +83,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  				   &fw_mem_mode);
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -63,6 +63,10 @@
+@@ -67,6 +67,10 @@
  
  extern unsigned int ath11k_frame_mode;
  extern bool ath11k_ftm_mode;
@@ -94,7 +94,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  #define ATH11K_SCAN_TIMEOUT_HZ (20 * HZ)
  
-@@ -1016,6 +1020,13 @@ struct ath11k_base {
+@@ -1024,6 +1028,13 @@ struct ath11k_base {
  
  	struct ath11k_hw_params hw_params;
  
@@ -146,7 +146,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		rx_ring = &dp->rxdma_mon_buf_ring;
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -6687,6 +6687,17 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6769,6 +6769,17 @@ static void ath11k_mac_op_tx(struct ieee
  		return;
  	}
  
