@@ -293,7 +293,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
 --- a/drivers/net/wireless/ath/ath11k/core.c
 +++ b/drivers/net/wireless/ath/ath11k/core.c
-@@ -2878,6 +2878,8 @@ EXPORT_SYMBOL(ath11k_core_init);
+@@ -2882,6 +2882,8 @@ EXPORT_SYMBOL(ath11k_core_init);
  
  void ath11k_core_deinit(struct ath11k_base *ab)
  {
@@ -302,7 +302,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	mutex_lock(&ab->core_lock);
  
  	ath11k_core_pdev_destroy(ab);
-@@ -2940,6 +2942,8 @@ struct ath11k_base *ath11k_core_alloc(st
+@@ -2944,6 +2946,8 @@ struct ath11k_base *ath11k_core_alloc(st
  	init_completion(&ab->restart_completed);
  
  	ab->dev = dev;
@@ -313,7 +313,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	return ab;
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -941,6 +941,14 @@ struct ath11k_base {
+@@ -942,6 +942,14 @@ struct ath11k_base {
  	struct ath11k_wmi_base wmi_ab;
  	struct completion fw_ready;
  	int num_radios;
@@ -330,7 +330,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
 --- a/drivers/net/wireless/ath/ath11k/dp.h
 +++ b/drivers/net/wireless/ath/ath11k/dp.h
-@@ -1690,5 +1690,6 @@ void ath11k_dp_shadow_init_timer(struct
+@@ -1704,5 +1704,6 @@ void ath11k_dp_shadow_init_timer(struct
  				 struct ath11k_hp_update_timer *update_timer,
  				 u32 interval, u32 ring_id);
  void ath11k_dp_stop_shadow_timers(struct ath11k_base *ab);

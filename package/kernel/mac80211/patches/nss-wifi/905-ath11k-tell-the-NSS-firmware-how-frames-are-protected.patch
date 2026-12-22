@@ -80,7 +80,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  exit:
  	mutex_unlock(&ar->conf_mutex);
  	return ret;
-@@ -10174,6 +10207,7 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10207,6 +10240,7 @@ static int ath11k_mac_op_sta_state(struc
  	struct cur_regulatory_info *reg_info;
  	struct ath11k_peer *peer;
  	bool use_4addr;
@@ -88,7 +88,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	int ret = 0;
  
  	/* cancel must be done outside the mutex to avoid deadlock */
-@@ -10244,9 +10278,18 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10277,9 +10311,18 @@ static int ath11k_mac_op_sta_state(struc
  		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
  		if (peer)
  			peer->is_authorized = true;
@@ -107,7 +107,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (vif->type == NL80211_IFTYPE_STATION && arvif->is_up) {
  			ret = ath11k_wmi_set_peer_param(ar, sta->addr,
  							arvif->vdev_id,
-@@ -10289,8 +10332,12 @@ static int ath11k_mac_op_sta_state(struc
+@@ -10322,8 +10365,12 @@ static int ath11k_mac_op_sta_state(struc
  		peer = ath11k_peer_find(ar->ab, arvif->vdev_id, sta->addr);
  		if (peer)
  			peer->is_authorized = false;

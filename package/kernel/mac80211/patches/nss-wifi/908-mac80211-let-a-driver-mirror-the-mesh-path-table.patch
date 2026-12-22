@@ -586,7 +586,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	netif_carrier_on(sdata->dev);
 --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -3743,6 +3743,7 @@ static int ieee80211_update_mesh_config(
+@@ -3745,6 +3745,7 @@ static int ieee80211_update_mesh_config(
  	if (_chg_mesh_attr(NL80211_MESHCONF_CONNECTED_TO_AS, mask))
  		conf->dot11MeshConnectedToAuthServer =
  			nconf->dot11MeshConnectedToAuthServer;
