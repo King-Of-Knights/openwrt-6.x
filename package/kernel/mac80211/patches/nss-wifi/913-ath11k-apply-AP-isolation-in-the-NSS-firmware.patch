@@ -62,7 +62,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	mutex_unlock(&ar->conf_mutex);
  }
  
-@@ -7149,6 +7182,11 @@ static int ath11k_nss_vdev_register(stru
+@@ -7190,6 +7223,11 @@ static int ath11k_nss_vdev_register(stru
  
  	arvif->nss_ifnum = ret;
  
