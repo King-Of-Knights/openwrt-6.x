@@ -16,7 +16,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -2637,7 +2637,8 @@ static void ath11k_dp_rx_nss_4addr(struc
+@@ -2645,7 +2645,8 @@ static void ath11k_dp_rx_nss_4addr(struc
  		if (arsta->use_4addr_set) {
  			if (vlan_dev)
  				ath11k_wds_enter(ab, vlan_dev, arsta->arvif,
@@ -26,7 +26,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		} else if (!vlan_dev &&
  			   time_after64(get_jiffies_64(),
  					arsta->wds_asked + HZ)) {
-@@ -2777,8 +2778,9 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2785,8 +2786,9 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  		break;
  	case DP_RX_DECAP_TYPE_ETHERNET2_DIX:
  	case DP_RX_DECAP_TYPE_8023:
@@ -38,7 +38,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		 */
  		if (iftype == NL80211_IFTYPE_STATION &&
  		    is_multicast_ether_addr(ehdr->h_dest) &&
-@@ -2788,6 +2790,8 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2796,6 +2798,8 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  		}
  		if (ehdr->h_proto == cpu_to_be16(ETH_P_PAE))
  			break;

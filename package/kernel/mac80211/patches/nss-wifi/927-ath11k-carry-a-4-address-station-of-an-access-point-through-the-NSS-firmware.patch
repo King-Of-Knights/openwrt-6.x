@@ -73,7 +73,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  #include "core.h"
  #include "debug.h"
  #include "debugfs_htt_stats.h"
-@@ -2576,6 +2577,183 @@ void ath11k_dp_rx_from_nss(struct ath11k
+@@ -2584,6 +2585,183 @@ void ath11k_dp_rx_from_nss(struct ath11k
  	ath11k_dp_rx_deliver_msdu(ar, napi, msdu, &rx_status);
  }
  
@@ -257,7 +257,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  /* The NSS firmware hands up a frame the hardware did not decapsulate, such
   * as a block ack request, on the same path as ethernet. It goes to mac80211
   * as on the host's own receive path.
-@@ -2589,8 +2767,9 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2597,8 +2775,9 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  			    struct sk_buff *msdu, struct napi_struct *napi)
  {
  	struct hal_rx_desc *desc = (struct hal_rx_desc *)msdu->head;
@@ -268,7 +268,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	switch (ath11k_dp_rx_h_msdu_start_decap_type(priv, desc)) {
  	case DP_RX_DECAP_TYPE_RAW:
-@@ -2601,7 +2780,7 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2609,7 +2788,7 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  		/* This side's own multicast, echoed back by the access point
  		 * of a 4-address station.
  		 */
@@ -277,7 +277,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		    is_multicast_ether_addr(ehdr->h_dest) &&
  		    ath11k_wds_is_echo(priv, dev, ehdr->h_source)) {
  			dev_kfree_skb_any(msdu);
-@@ -2609,16 +2788,19 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2617,16 +2796,19 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  		}
  		if (ehdr->h_proto == cpu_to_be16(ETH_P_PAE))
  			break;

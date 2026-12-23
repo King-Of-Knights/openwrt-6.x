@@ -49,7 +49,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  				    &fops_sram_dump);
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -2635,10 +2635,12 @@ static void ath11k_dp_rx_nss_4addr(struc
+@@ -2643,10 +2643,12 @@ static void ath11k_dp_rx_nss_4addr(struc
  		arsta = ath11k_sta_to_arsta(peer->sta);
  		vlan_dev = ieee80211_sta_vlan_dev(peer->sta);
  		if (arsta->use_4addr_set) {

@@ -12,8 +12,10 @@ Hand an EAPOL frame the firmware delivers to the receive path the host
 uses for a frame the hardware did not decapsulate. It turns the frame back
 into 802.11 as it already does for the host's own EAPOL frames, so
 mac80211 checks the sender and the port and delivers it over the control
-port. The firmware reports no transmit status, so the control port's
-transmit status capability is withdrawn while the offload is on.
+port. The descriptor of a later MSDU of an A-MSDU has no 802.11 header to
+put back: drop an EAPOL frame there. The firmware reports no transmit
+status, so the control port's transmit status capability is withdrawn
+while the offload is on.
 
 Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
@@ -40,7 +42,22 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ath11k_err(ar->ab, "ieee80211 registration failed: %d\n", ret);
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -2539,17 +2539,27 @@ void ath11k_dp_rx_from_nss(struct ath11k
+@@ -2528,6 +2528,14 @@ void ath11k_dp_rx_from_nss(struct ath11k
+ 	rxcb->is_first_msdu = true;
+ 	rxcb->is_last_msdu = true;
+ 
++	/* A key exchange without the 802.11 header to put back */
++	if (ath11k_dp_rx_h_msdu_start_decap_type(ar->ab, rxcb->rx_desc) ==
++	    DP_RX_DECAP_TYPE_ETHERNET2_DIX &&
++	    !ath11k_dp_rx_h_msdu_end_first_msdu(ar->ab, rxcb->rx_desc)) {
++		dev_kfree_skb_any(msdu);
++		return;
++	}
++
+ 	ath11k_dp_rx_h_ppdu(ar, rxcb->rx_desc, &rx_status);
+ 	ath11k_dp_rx_h_mpdu(ar, msdu, rxcb->rx_desc, &rx_status);
+ 
+@@ -2539,17 +2547,27 @@ void ath11k_dp_rx_from_nss(struct ath11k
  /* The NSS firmware hands up a frame the hardware did not decapsulate, such
   * as a block ack request, on the same path as ethernet. It goes to mac80211
   * as on the host's own receive path.

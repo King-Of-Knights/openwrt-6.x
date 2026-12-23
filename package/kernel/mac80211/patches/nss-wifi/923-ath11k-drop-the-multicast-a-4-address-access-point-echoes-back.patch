@@ -13,7 +13,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath11k/dp_rx.c
-@@ -2597,6 +2597,16 @@ bool ath11k_dp_rx_nss_80211(void *priv,
+@@ -2605,6 +2605,16 @@ bool ath11k_dp_rx_nss_80211(void *priv,
  	case DP_RX_DECAP_TYPE_NATIVE_WIFI:
  		break;
  	case DP_RX_DECAP_TYPE_ETHERNET2_DIX:
