@@ -80,6 +80,31 @@ void nss_iface_unbind(struct nss_core *core)
 	synchronize_rcu();
 }
 
+/**
+ * nss_iface_release - take an interface number out of use
+ * @core: the core that gave it out
+ * @if_num: the number, whose node the caller frees next
+ *
+ * Clears the number's device first, so that no new rule can name the number,
+ * then withdraws every rule that does and waits for the firmware's answers.
+ * May sleep.
+ */
+void nss_iface_release(struct nss_core *core, int if_num)
+{
+	struct net_device *dev;
+
+	dev = rcu_replace_pointer(core->iface[if_num], NULL, true);
+	synchronize_net();
+	/* A halt clears the table and drops every rule on its own. */
+	if (!dev)
+		return;
+
+	nss_bridge_withdraw(if_num);
+	nss_mc_withdraw_if(if_num);
+	nss_flow_withdraw_dev(dev);
+	dev_put(dev);
+}
+
 /* Keep the first few buffers the firmware hands up that are neither an
  * ordinary frame nor a message. One of them is how a receive descriptor the
  * host must give back arrives, and its shape on the running firmware is not

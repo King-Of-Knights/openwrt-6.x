@@ -1281,21 +1281,13 @@ static void nss_wifili_peer_flush(struct nss_core *core,
 
 static void nss_wifili_vdev_release(struct nss_core *core, int i)
 {
-	struct net_device *dev = nss_wifili_vdev_tbl[i].dev;
 	int if_num = nss_wifili_vdev_tbl[i].if_num;
 
-	/* The frame table first, and a grace period, so no receive poll is
-	 * still holding the device when it goes. Halting a core clears the
-	 * whole table on its own, so the reference is dropped against what was
-	 * there rather than against this having been the one to remove it.
-	 */
+	/* First, so that no receive poll holds the device when it goes. */
 	clear_bit(if_num, nss_wifili_vdev_on);
 	clear_bit(if_num, nss_wifili_vdev_live);
 	nss_wifili_vdev_stats_clear(if_num);
-	if (rcu_replace_pointer(core->iface[if_num], NULL, true)) {
-		synchronize_rcu();
-		dev_put(dev);
-	}
+	nss_iface_release(core, if_num);
 	nss_me_drop(if_num);
 
 	nss_wifili_vdev_tbl[i].dev = NULL;

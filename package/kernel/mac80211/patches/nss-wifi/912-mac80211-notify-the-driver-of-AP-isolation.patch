@@ -44,9 +44,9 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	struct ieee80211_bss_conf __rcu *tx_bss_conf;
 --- a/net/mac80211/cfg.c
 +++ b/net/mac80211/cfg.c
-@@ -3844,6 +3844,8 @@ static int ieee80211_change_bss(struct w
- 		else
- 			sdata->flags &= ~IEEE80211_SDATA_DONT_BRIDGE_PACKETS;
+@@ -3861,6 +3861,8 @@ static int ieee80211_change_bss(struct w
+ 		}
+ 
  		ieee80211_check_fast_rx_iface(sdata);
 +		link->conf->ap_isolate = params->ap_isolate;
 +		changed |= BSS_CHANGED_AP_ISOLATE;

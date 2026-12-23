@@ -1006,6 +1006,37 @@ void nss_mc_bind(struct nss_core *core)
 	nss_mc_core = core;
 }
 
+/**
+ * nss_mc_withdraw_if - withdraw every multicast route through an interface
+ * @if_num: the firmware's interface, which no lookup finds any more
+ *
+ * What is left of a route is offered again from the work, which can take the
+ * rtnl that reading a bridge's ports needs. May sleep.
+ */
+void nss_mc_withdraw_if(int if_num)
+{
+	struct nss_mc_route *r;
+	bool any = false;
+	int i;
+
+	guard(mutex)(&nss_mc_lock);
+
+	list_for_each_entry(r, &nss_mc_routes, node) {
+		if (!r->cur.n)
+			continue;
+		for (i = 0; i < r->cur.n; i++)
+			if (r->cur.m[i].ifnum == if_num)
+				break;
+		if (i == r->cur.n && r->cur.in.src != if_num)
+			continue;
+		nss_mc_withdraw(nss_mc_core, r);
+		any = true;
+	}
+
+	if (any)
+		queue_work(system_dfl_wq, &nss_mc_work);
+}
+
 /* A halted core holds no rules and no sessions; nothing is sent. */
 void nss_mc_flush(void)
 {

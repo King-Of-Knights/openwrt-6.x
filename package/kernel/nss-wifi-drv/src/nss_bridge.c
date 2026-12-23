@@ -566,23 +566,30 @@ static bool nss_br_tag_8021q_port(struct net_device *dev)
 	return !IS_ERR(dp) && dp->ds->tag_8021q_ctx;
 }
 
-/* A rule names a tag_8021q switch port by its bridge's VID, which comes from
- * the bridge number, and a bridge that gives its number up hands it to the
- * next bridge the switch offloads. The rules of such a port that leaves a
- * bridge, or that DSA stops or starts offloading (a change of DSA conduit does
- * both without leaving, and may take another number), are therefore deleted
- * before the notifier returns, while the caller still holds the rtnl that a
- * join, and with it the reuse of a number, needs. Any other port names no
- * bridge in its rules: its entries are only marked gone, and the gc deletes
- * them outside rtnl. The gc frees every marked entry.
+/* Whether a direction of @e enters by the bridge port @ifindex or by the
+ * firmware's interface @if_num. No port is 0 and no interface is -1.
  */
-static void nss_br_withdraw_port(struct net_device *dev)
+static bool nss_br_uses(const struct nss_br_conn *e, int ifindex, int if_num)
 {
-	bool now = nss_br_tag_8021q_port(dev);
+	int d;
+
+	for (d = 0; d < IP_CT_DIR_MAX; d++)
+		if ((e->seen & BIT(d)) &&
+		    (e->ifindex[d] == ifindex || e->dir[d].ifnum == if_num))
+			return true;
+
+	return false;
+}
+
+/* Mark every entry over a port or an interface gone, for the gc to delete its
+ * rule and free it. With @now the rules are deleted before this returns.
+ */
+static void nss_br_withdraw(int ifindex, int if_num, bool now)
+{
 	struct nss_br_conn *e;
 	LIST_HEAD(gone);
 	bool any = false;
-	int bkt, d;
+	int bkt;
 
 	/* No entry is freed while this is held. */
 	if (now)
@@ -590,14 +597,10 @@ static void nss_br_withdraw_port(struct net_device *dev)
 	spin_lock_bh(&nss_br_lock);
 	if (nss_br_live) {
 		hash_for_each(nss_br_tbl, bkt, e, hnode) {
-			for (d = 0; d < IP_CT_DIR_MAX; d++)
-				if ((e->seen & BIT(d)) &&
-				    e->ifindex[d] == dev->ifindex)
-					break;
-			if (d == IP_CT_DIR_MAX)
+			if (!nss_br_uses(e, ifindex, if_num))
 				continue;
-			/* Marked by the other port's withdrawal, which left
-			 * the delete to the gc, perhaps after rtnl is let go.
+			/* Even one marked before: that withdrawal may have
+			 * left the delete to the gc.
 			 */
 			if (now)
 				list_add_tail(&e->gone_node, &gone);
@@ -623,6 +626,32 @@ static void nss_br_withdraw_port(struct net_device *dev)
 		WRITE_ONCE(e->state, NSS_BR_SKIP);
 	}
 	mutex_unlock(&nss_br_tend_lock);
+}
+
+/* A rule names a tag_8021q switch port by its bridge's VID, which comes from
+ * the bridge number, and a bridge that gives its number up hands it to the
+ * next bridge the switch offloads. The rules of such a port that leaves a
+ * bridge, or that DSA stops or starts offloading (a change of DSA conduit does
+ * both without leaving, and may take another number), are therefore deleted
+ * before the notifier returns, while the caller still holds the rtnl that a
+ * join, and with it the reuse of a number, needs. Any other port names no
+ * bridge in its rules, and the gc deletes them outside rtnl.
+ */
+static void nss_br_withdraw_port(struct net_device *dev)
+{
+	nss_br_withdraw(dev->ifindex, -1, nss_br_tag_8021q_port(dev));
+}
+
+/**
+ * nss_bridge_withdraw - delete every bridged rule over a firmware interface
+ * @if_num: the interface, which no lookup finds any more
+ *
+ * A ready entry has its interfaces checked and is pushed under one hold of
+ * nss_br_tend_lock, which this takes. May sleep.
+ */
+void nss_bridge_withdraw(int if_num)
+{
+	nss_br_withdraw(0, if_num, true);
 }
 
 static void nss_br_drain(struct net_device *dev)

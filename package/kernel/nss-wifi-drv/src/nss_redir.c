@@ -177,24 +177,13 @@ n2h:
 static void nss_redir_unpair(struct nss_core *core, struct nss_redir *r)
 {
 	int n2h = r->n2h, h2n = r->h2n;
-	struct net_device *dev;
 
 	if (n2h < 0)
 		return;
 
-	/* Out of every lookup before the rules towards the node go, so that
-	 * none is made meanwhile; a later node may get the same number.
-	 */
 	WRITE_ONCE(r->n2h, -1);
 	WRITE_ONCE(r->h2n, -1);
-
-	dev = rcu_replace_pointer(core->iface[n2h], NULL,
-				  lockdep_is_held(&core->lock));
-	synchronize_net();
-	if (dev)
-		dev_put(dev);
-
-	nss_flow_withdraw_dev(r->dev);
+	nss_iface_release(core, n2h);
 
 	if (core->running) {
 		nss_flow_dyn_free(core, NSS_DYNAMIC_INTERFACE_TYPE_GENERIC_REDIR_H2N,

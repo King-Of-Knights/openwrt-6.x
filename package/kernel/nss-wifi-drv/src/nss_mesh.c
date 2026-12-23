@@ -294,15 +294,6 @@ int nss_mesh_attach(struct nss_core *core, int link)
 	return ret;
 }
 
-static void nss_mesh_unbind(struct nss_core *core, int if_num)
-{
-	struct net_device *dev;
-
-	dev = rcu_replace_pointer(core->iface[if_num], NULL, true);
-	if (dev)
-		dev_put(dev);
-}
-
 /* Callbacks off and the nodes closed, before the device goes down. */
 void nss_mesh_stop(struct nss_core *core, int link)
 {
@@ -314,10 +305,10 @@ void nss_mesh_stop(struct nss_core *core, int link)
 	if (!m)
 		return;
 
+	/* Each release waits out the callbacks still running. */
 	WRITE_ONCE(m->ops, NULL);
-	nss_mesh_unbind(core, m->encap);
-	nss_mesh_unbind(core, m->decap);
-	synchronize_net();
+	nss_iface_release(core, m->encap);
+	nss_iface_release(core, m->decap);
 
 	nss_mesh_open(m, NSS_IF_CLOSE);
 }
