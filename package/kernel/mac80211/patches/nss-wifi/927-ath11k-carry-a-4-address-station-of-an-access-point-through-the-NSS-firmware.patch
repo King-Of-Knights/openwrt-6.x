@@ -36,7 +36,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -386,6 +386,11 @@ struct ath11k_vif {
+@@ -387,6 +387,11 @@ struct ath11k_vif {
  
  	/* What the NSS firmware calls this interface, or -1. */
  	int nss_ifnum;
@@ -48,7 +48,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	struct ath11k *ar;
  	struct ieee80211_vif *vif;
-@@ -609,6 +614,14 @@ struct ath11k_sta {
+@@ -610,6 +615,14 @@ struct ath11k_sta {
  	u8 ptk_clear_keylen;
  	u32 ptk_clear_cipher;
  
@@ -681,15 +681,15 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	} else if (old_state == IEEE80211_STA_ASSOC &&
  		   new_state == IEEE80211_STA_AUTH &&
  		   (vif->type == NL80211_IFTYPE_AP ||
-@@ -10649,6 +10794,7 @@ static int ath11k_mac_op_sta_state(struc
- 	    test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags))
+@@ -10650,6 +10795,7 @@ static int ath11k_mac_op_sta_state(struc
+ 	     test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)))
  		ret = 0;
  
 +out:
  	mutex_unlock(&ar->conf_mutex);
  	return ret;
  }
-@@ -11314,7 +11460,9 @@ static int __ath11k_mac_register(struct
+@@ -11315,7 +11461,9 @@ static int __ath11k_mac_register(struct
  		ieee80211_hw_set(ar->hw, SW_CRYPTO_CONTROL);
  		ieee80211_hw_set(ar->hw, SUPPORT_FAST_XMIT);
  
@@ -700,7 +700,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  			     ab->wmi_ab.svc_map))
  			ieee80211_hw_set(ar->hw, SUPPORTS_AP_VLAN_GTK);
  	}
-@@ -11333,6 +11481,8 @@ static int __ath11k_mac_register(struct
+@@ -11334,6 +11482,8 @@ static int __ath11k_mac_register(struct
  			NL80211_EXT_FEATURE_CONTROL_PORT_OVER_NL80211_TX_STATUS;
  
  		ar->hw->wiphy->ext_features[ft / 8] &= ~BIT(ft % 8);
@@ -785,7 +785,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  void ath11k_wds_unmap_event(struct ath11k_base *ab, u16 peer_id, const u8 *addr);
 --- a/drivers/net/wireless/ath/ath11k/wmi.c
 +++ b/drivers/net/wireless/ath/ath11k/wmi.c
-@@ -4598,7 +4598,8 @@ int ath11k_wmi_cmd_init(struct ath11k_ba
+@@ -4614,7 +4614,8 @@ int ath11k_wmi_cmd_init(struct ath11k_ba
  		     ab->wmi_ab.svc_map))
  		config.is_reg_cc_ext_event_supported = 1;
  

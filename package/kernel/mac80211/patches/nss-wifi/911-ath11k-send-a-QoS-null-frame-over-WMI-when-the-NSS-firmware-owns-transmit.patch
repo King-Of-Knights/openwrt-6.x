@@ -60,7 +60,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (ret) {
 --- a/drivers/net/wireless/ath/ath11k/wmi.c
 +++ b/drivers/net/wireless/ath/ath11k/wmi.c
-@@ -723,6 +723,49 @@ int ath11k_wmi_mgmt_send(struct ath11k *
+@@ -739,6 +739,49 @@ int ath11k_wmi_mgmt_send(struct ath11k *
  	return ret;
  }
  
@@ -110,7 +110,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  int ath11k_wmi_vdev_create(struct ath11k *ar, u8 *macaddr,
  			   struct vdev_create_params *param)
  {
-@@ -6083,7 +6126,7 @@ static int wmi_process_mgmt_tx_comp(stru
+@@ -6099,7 +6142,7 @@ static int wmi_process_mgmt_tx_comp(stru
  }
  
  static int ath11k_pull_mgmt_tx_compl_param_tlv(struct ath11k_base *ab,
@@ -119,7 +119,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  					       struct wmi_mgmt_tx_compl_event *param)
  {
  	const void **tb;
-@@ -6097,7 +6140,7 @@ static int ath11k_pull_mgmt_tx_compl_par
+@@ -6113,7 +6156,7 @@ static int ath11k_pull_mgmt_tx_compl_par
  		return ret;
  	}
  
@@ -128,7 +128,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (!ev) {
  		ath11k_warn(ab, "failed to fetch mgmt tx compl ev");
  		kfree(tb);
-@@ -7750,12 +7793,13 @@ exit:
+@@ -7766,12 +7809,13 @@ exit:
  	rcu_read_unlock();
  }
  
@@ -144,7 +144,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ath11k_warn(ab, "failed to extract mgmt tx compl event");
  		return;
  	}
-@@ -8985,7 +9029,10 @@ static void ath11k_wmi_tlv_op_rx(struct
+@@ -9001,7 +9045,10 @@ static void ath11k_wmi_tlv_op_rx(struct
  		/* mgmt_rx_event() owns the skb now! */
  		return;
  	case WMI_MGMT_TX_COMPLETION_EVENTID:

@@ -52,7 +52,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static struct ath11k_hw_params ath11k_hw_params[] = {
  	{
  		.hw_rev = ATH11K_HW_IPQ9574,
-@@ -2760,6 +2776,28 @@ static int ath11k_init_hw_params(struct
+@@ -2771,6 +2787,28 @@ static int ath11k_init_hw_params(struct
  
  	ab->hw_params = *hw_params;
  
@@ -94,7 +94,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  #define ATH11K_SCAN_TIMEOUT_HZ (20 * HZ)
  
-@@ -1024,6 +1028,13 @@ struct ath11k_base {
+@@ -1025,6 +1029,13 @@ struct ath11k_base {
  
  	struct ath11k_hw_params hw_params;
  

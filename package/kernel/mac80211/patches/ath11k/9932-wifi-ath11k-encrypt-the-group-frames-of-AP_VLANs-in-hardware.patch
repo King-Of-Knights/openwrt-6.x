@@ -54,7 +54,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	u32 cipher;
  	struct ath11k *ar;
  	struct ieee80211_vif *vif;
-@@ -419,6 +424,9 @@ struct ath11k_vif {
+@@ -420,6 +425,9 @@ struct ath11k_vif {
  	u32 num_stations;
  	bool reinstall_group_keys;
  
@@ -287,7 +287,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	nss = get_num_chains(ar->cfg_tx_chainmask) ? : 1;
  	ret = ath11k_wmi_vdev_set_param_cmd(ar, arvif->vdev_id,
-@@ -10798,6 +10881,10 @@ static int __ath11k_mac_register(struct
+@@ -10799,6 +10882,10 @@ static int __ath11k_mac_register(struct
  		ar->hw->netdev_features = NETIF_F_HW_CSUM;
  		ieee80211_hw_set(ar->hw, SW_CRYPTO_CONTROL);
  		ieee80211_hw_set(ar->hw, SUPPORT_FAST_XMIT);
@@ -300,7 +300,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	if (test_bit(WMI_TLV_SERVICE_BIOS_SAR_SUPPORT, ar->ab->wmi_ab.svc_map) &&
 --- a/drivers/net/wireless/ath/ath11k/wmi.c
 +++ b/drivers/net/wireless/ath/ath11k/wmi.c
-@@ -1867,6 +1867,8 @@ int ath11k_wmi_vdev_install_key(struct a
+@@ -1883,6 +1883,8 @@ int ath11k_wmi_vdev_install_key(struct a
  	cmd->key_len = arg->key_len;
  	cmd->key_txmic_len = arg->key_txmic_len;
  	cmd->key_rxmic_len = arg->key_rxmic_len;
@@ -309,7 +309,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	if (arg->key_rsc_counter)
  		memcpy(&cmd->key_rsc_counter, &arg->key_rsc_counter,
-@@ -4241,6 +4243,7 @@ ath11k_wmi_copy_resource_config(struct w
+@@ -4257,6 +4259,7 @@ ath11k_wmi_copy_resource_config(struct w
  	wmi_cfg->bpf_instruction_size = tg_cfg->bpf_instruction_size;
  	wmi_cfg->max_bssid_rx_filters = tg_cfg->max_bssid_rx_filters;
  	wmi_cfg->use_pdev_id = tg_cfg->use_pdev_id;
@@ -317,7 +317,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	wmi_cfg->flag1 = tg_cfg->flag1;
  	wmi_cfg->peer_map_unmap_v2_support = tg_cfg->peer_map_unmap_v2_support;
  	wmi_cfg->sched_params = tg_cfg->sched_params;
-@@ -4481,6 +4484,10 @@ int ath11k_wmi_cmd_init(struct ath11k_ba
+@@ -4497,6 +4500,10 @@ int ath11k_wmi_cmd_init(struct ath11k_ba
  		     ab->wmi_ab.svc_map))
  		config.is_reg_cc_ext_event_supported = 1;
  

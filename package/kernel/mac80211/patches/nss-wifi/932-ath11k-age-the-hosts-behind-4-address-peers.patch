@@ -20,7 +20,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.c
 +++ b/drivers/net/wireless/ath/ath11k/core.c
-@@ -3006,6 +3006,7 @@ struct ath11k_base *ath11k_core_alloc(st
+@@ -3022,6 +3022,7 @@ struct ath11k_base *ath11k_core_alloc(st
  	spin_lock_init(&ab->wds_lock);
  	INIT_LIST_HEAD(&ab->wds);
  	INIT_WORK(&ab->wds_work, ath11k_wds_work);
@@ -30,7 +30,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	return ab;
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -995,6 +995,7 @@ struct ath11k_base {
+@@ -996,6 +996,7 @@ struct ath11k_base {
  	spinlock_t wds_lock;
  	struct list_head wds;
  	struct work_struct wds_work;
@@ -38,7 +38,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	u32 wds_count;
  	bool wds_stopped;
  	/* The address each radio is creating a peer for. */
-@@ -1012,6 +1013,8 @@ struct ath11k_base {
+@@ -1013,6 +1014,8 @@ struct ath11k_base {
  		atomic_t wmi_failed;
  		atomic_t no_room;
  		atomic_t echo_dropped;

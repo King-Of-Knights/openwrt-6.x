@@ -42,7 +42,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.c
 +++ b/drivers/net/wireless/ath/ath11k/core.c
-@@ -2661,11 +2661,7 @@ static void ath11k_core_restart(struct w
+@@ -2672,11 +2672,7 @@ static void ath11k_core_restart(struct w
  		return;
  	}
  
@@ -55,7 +55,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	complete(&ab->restart_completed);
  }
-@@ -2721,19 +2717,18 @@ static void ath11k_core_reset(struct wor
+@@ -2732,19 +2728,18 @@ static void ath11k_core_reset(struct wor
  
  	ab->is_reset = true;
  	atomic_set(&ab->recovery_count, 0);
@@ -84,7 +84,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	ath11k_hif_power_down(ab, false);
  	ath11k_hif_power_up(ab);
-@@ -2930,8 +2925,6 @@ struct ath11k_base *ath11k_core_alloc(st
+@@ -2942,8 +2937,6 @@ struct ath11k_base *ath11k_core_alloc(st
  	spin_lock_init(&ab->base_lock);
  	mutex_init(&ab->vdev_id_11d_lock);
  	init_completion(&ab->reset_complete);
@@ -104,7 +104,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  enum ath11k_supported_bw {
  	ATH11K_BW_20	= 0,
-@@ -1029,11 +1027,8 @@ struct ath11k_base {
+@@ -1030,11 +1028,8 @@ struct ath11k_base {
  	struct work_struct reset_work;
  	atomic_t reset_count;
  	atomic_t recovery_count;

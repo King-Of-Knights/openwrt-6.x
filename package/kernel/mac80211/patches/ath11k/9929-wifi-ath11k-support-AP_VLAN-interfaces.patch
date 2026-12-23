@@ -148,7 +148,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	bool tcl_ring_retry;
 +	bool sw_encrypted;
  
- 	if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)))
+ 	if (unlikely(test_bit_acquire(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)))
  		return -ESHUTDOWN;
 @@ -106,12 +147,15 @@ int ath11k_dp_tx(struct ath11k *ar, stru
  		     !ieee80211_is_data(hdr->frame_control)))

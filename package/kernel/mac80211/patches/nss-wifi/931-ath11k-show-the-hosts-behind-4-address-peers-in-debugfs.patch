@@ -15,7 +15,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -999,6 +999,20 @@ struct ath11k_base {
+@@ -1000,6 +1000,20 @@ struct ath11k_base {
  	bool wds_stopped;
  	/* The address each radio is creating a peer for. */
  	u8 wds_bar[MAX_RADIOS][ETH_ALEN];

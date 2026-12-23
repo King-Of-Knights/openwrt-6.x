@@ -21,7 +21,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/core.h
 +++ b/drivers/net/wireless/ath/ath11k/core.h
-@@ -573,6 +573,8 @@ struct ath11k_sta {
+@@ -574,6 +574,8 @@ struct ath11k_sta {
  
  	bool use_4addr_set;
  	u16 tcl_metadata;
@@ -38,7 +38,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	bool sw_encrypted;
 +	bool eth_4addr;
  
- 	if (unlikely(test_bit(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)))
+ 	if (unlikely(test_bit_acquire(ATH11K_FLAG_CRASH_FLUSH, &ar->ab->dev_flags)))
  		return -ESHUTDOWN;
 @@ -148,6 +149,8 @@ int ath11k_dp_tx(struct ath11k *ar, stru
  		return -EOPNOTSUPP;
