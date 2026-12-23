@@ -81,7 +81,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		     HTT_RX_FILTER_TLV_FLAGS_PPDU_END_STATUS_DONE,
  	.pkt_filter_flags0 = HTT_RX_FP_MGMT_FILTER_FLAGS0,
  	.pkt_filter_flags1 = HTT_RX_FP_MGMT_FILTER_FLAGS1,
-@@ -6769,14 +6771,57 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6767,14 +6769,57 @@ static void ath11k_mac_op_tx(struct ieee
  		return;
  	}
  

@@ -93,7 +93,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ti.flags0 |= FIELD_PREP(HAL_TCL_DATA_CMD_INFO1_IP4_CKSUM_EN, 1) |
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -6573,12 +6573,14 @@ static int ath11k_mac_mgmt_tx(struct ath
+@@ -6571,12 +6571,14 @@ static int ath11k_mac_mgmt_tx(struct ath
  /* On a vdev with Ethernet encapsulation the firmware marks an 802.11 frame it
   * queues itself, such as ARP, as an A-MSDU, and the receiver drops the frame.
   */
@@ -109,7 +109,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	if (info->flags & IEEE80211_TX_CTL_HW_80211_ENCAP ||
  	    !(info->control.vif->offload_flags & IEEE80211_OFFLOAD_ENCAP_ENABLED) ||
-@@ -6591,7 +6593,11 @@ static void ath11k_mac_tx_to_ethernet(st
+@@ -6589,7 +6591,11 @@ static void ath11k_mac_tx_to_ethernet(st
  	     info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO))
  		return;
  
@@ -122,7 +122,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		return;
  
  	hdrlen = ieee80211_hdrlen(hdr->frame_control);
-@@ -6658,7 +6664,7 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6656,7 +6662,7 @@ static void ath11k_mac_op_tx(struct ieee
  		ieee80211_free_txskb(hw, skb);
  		return;
  	}

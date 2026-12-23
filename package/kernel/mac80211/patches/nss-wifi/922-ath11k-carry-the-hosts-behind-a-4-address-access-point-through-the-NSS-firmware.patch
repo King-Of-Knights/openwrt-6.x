@@ -126,7 +126,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		peer_id = FIELD_GET(HTT_T2H_PEER_UNMAP_INFO_PEER_ID,
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -910,6 +910,7 @@ void ath11k_mac_peer_cleanup_all(struct
+@@ -908,6 +908,7 @@ void ath11k_mac_peer_cleanup_all(struct
  	}
  	spin_unlock_bh(&ab->base_lock);
  	mutex_unlock(&ab->tbl_mtx_lock);
@@ -134,7 +134,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
  	ar->num_peers = 0;
  	ar->num_stations = 0;
-@@ -5498,6 +5499,7 @@ static void ath11k_mac_op_sta_set_4addr(
+@@ -5496,6 +5497,7 @@ static void ath11k_mac_op_sta_set_4addr(
  	struct ath11k *ar = hw->priv;
  	struct ath11k_vif *arvif = ath11k_vif_to_arvif(vif);
  	struct ath11k_sta *arsta = ath11k_sta_to_arsta(sta);
@@ -142,7 +142,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	int ret;
  
  	mutex_lock(&ar->conf_mutex);
-@@ -5517,6 +5519,14 @@ static void ath11k_mac_op_sta_set_4addr(
+@@ -5515,6 +5517,14 @@ static void ath11k_mac_op_sta_set_4addr(
  		ath11k_warn(ar->ab, "failed to set peer %pM 4addr capability: %d\n",
  			    sta->addr, ret);
  

@@ -56,7 +56,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -3587,6 +3587,14 @@ static void ath11k_mac_op_bss_info_chang
+@@ -3585,6 +3585,14 @@ static void ath11k_mac_op_bss_info_chang
  					    ret);
  		}
  
@@ -71,7 +71,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		if (arvif->bcca_zero_sent)
  			arvif->do_not_send_tmpl = true;
  		else
-@@ -6826,6 +6834,26 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6824,6 +6832,26 @@ static void ath11k_mac_op_tx(struct ieee
  	 * which is what makes the check it performs vacuous rather than
  	 * wrong.
  	 */

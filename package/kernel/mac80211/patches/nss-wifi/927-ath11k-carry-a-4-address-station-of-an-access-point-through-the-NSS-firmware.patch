@@ -436,7 +436,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	void (*rx_desc_copy_attn_end_tlv)(struct hal_rx_desc *fdesc,
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -3536,28 +3536,122 @@ static bool ath11k_mac_supports_station_
+@@ -3534,28 +3534,122 @@ static bool ath11k_mac_supports_station_
   * isolated is taken off the firmware, which stops its traffic, rather than
   * left forwarding.
   */
@@ -565,7 +565,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  }
  
  static void ath11k_mac_op_bss_info_changed(struct ieee80211_hw *hw,
-@@ -5500,6 +5594,7 @@ static void ath11k_mac_op_sta_set_4addr(
+@@ -5498,6 +5592,7 @@ static void ath11k_mac_op_sta_set_4addr(
  	struct ath11k_vif *arvif = ath11k_vif_to_arvif(vif);
  	struct ath11k_sta *arsta = ath11k_sta_to_arsta(sta);
  	struct ath11k_peer *peer;
@@ -573,7 +573,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	int ret;
  
  	mutex_lock(&ar->conf_mutex);
-@@ -5525,6 +5620,13 @@ static void ath11k_mac_op_sta_set_4addr(
+@@ -5523,6 +5618,13 @@ static void ath11k_mac_op_sta_set_4addr(
  		if (peer)
  			ath11k_wds_peer_left(ar->ab, peer->peer_id);
  		spin_unlock_bh(&ar->ab->base_lock);
@@ -587,7 +587,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  	}
  
  out:
-@@ -6826,6 +6928,31 @@ static bool ath11k_mac_qos_null_over_wmi
+@@ -6824,6 +6926,31 @@ static bool ath11k_mac_qos_null_over_wmi
  			ar->ab->wmi_ab.svc_map);
  }
  
@@ -619,7 +619,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void ath11k_mac_op_tx(struct ieee80211_hw *hw,
  			     struct ieee80211_tx_control *control,
  			     struct sk_buff *skb)
-@@ -6918,6 +7045,16 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6916,6 +7043,16 @@ static void ath11k_mac_op_tx(struct ieee
  	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
  		struct sk_buff *orig = skb;
  
@@ -636,7 +636,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		/* Taken apart as the receiver would. A 4-address frame is
  		 * one only a station-side receiver takes, whichever end
  		 * sends it.
-@@ -6945,7 +7082,8 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6943,7 +7080,8 @@ static void ath11k_mac_op_tx(struct ieee
  				return;
  		}
  

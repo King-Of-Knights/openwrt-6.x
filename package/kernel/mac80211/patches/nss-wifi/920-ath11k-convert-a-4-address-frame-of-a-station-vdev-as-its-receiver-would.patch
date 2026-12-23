@@ -15,7 +15,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -6908,9 +6908,14 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6906,9 +6906,14 @@ static void ath11k_mac_op_tx(struct ieee
  	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
  		struct sk_buff *orig = skb;
  

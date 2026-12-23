@@ -12,7 +12,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
 ---
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -3591,11 +3591,12 @@ static int ath11k_nss_sta_vlan_begin(str
+@@ -3589,11 +3589,12 @@ static int ath11k_nss_sta_vlan_begin(str
  	return 0;
  }
  
@@ -30,7 +30,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
   */
  static void ath11k_nss_sta_vlan_node(struct ath11k_vif *arvif,
  				     struct ath11k_sta *arsta,
-@@ -3609,17 +3610,17 @@ static void ath11k_nss_sta_vlan_node(str
+@@ -3607,17 +3608,17 @@ static void ath11k_nss_sta_vlan_node(str
  		return;
  
  	dev = ieee80211_sta_vlan_dev(sta);
@@ -55,7 +55,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		return;
  	}
  	WRITE_ONCE(arsta->nss_vlan_ifnum, if_num);
-@@ -7045,9 +7046,8 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -7043,9 +7044,8 @@ static void ath11k_mac_op_tx(struct ieee
  	if (ar->ab->nss_offload && !ath11k_nss_host_tx) {
  		struct sk_buff *orig = skb;
  

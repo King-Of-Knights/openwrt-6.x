@@ -234,7 +234,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  		ieee80211_free_txskb(ar->hw, msdu);
 --- a/drivers/net/wireless/ath/ath11k/mac.c
 +++ b/drivers/net/wireless/ath/ath11k/mac.c
-@@ -6609,6 +6609,35 @@ static void ath11k_mac_tx_to_ethernet(st
+@@ -6607,6 +6607,35 @@ static void ath11k_mac_tx_to_ethernet(st
  	info->flags |= IEEE80211_TX_CTL_HW_80211_ENCAP;
  }
  
@@ -270,7 +270,7 @@ Signed-off-by: Julius Bairaktaris <julius@bairaktaris.de>
  static void ath11k_mac_op_tx(struct ieee80211_hw *hw,
  			     struct ieee80211_tx_control *control,
  			     struct sk_buff *skb)
-@@ -6624,7 +6653,11 @@ static void ath11k_mac_op_tx(struct ieee
+@@ -6622,7 +6651,11 @@ static void ath11k_mac_op_tx(struct ieee
  	bool is_prb_rsp;
  	int ret;
  
