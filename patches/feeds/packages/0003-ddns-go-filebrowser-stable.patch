@@ -1,0 +1,33 @@
+Subject: [PATCH] ddns-go, filebrowser: pick up the latest tagged releases
+
+DDNS-Go v6.18.4 (c2e1d588cac5) and File Browser v2.63.23 (e8a388f84017).
+The archives were compared with the upstream tagged source trees.
+
+diff --git a/net/ddns-go/Makefile b/net/ddns-go/Makefile
+index a218015..3520772 100644
+--- a/net/ddns-go/Makefile
++++ b/net/ddns-go/Makefile
+@@ -7,3 +7,3 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=ddns-go
+-PKG_VERSION:=6.17.8
++PKG_VERSION:=6.18.4
+ PKG_RELEASE:=1
+@@ -12,3 +12,3 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/jeessy2/ddns-go/tar.gz/v$(PKG_VERSION)?
+-PKG_HASH:=39b3d8755bd809c0731e81d5a3b5a025704205de68d95e5a9dd1ea192482cbf7
++PKG_HASH:=3046555999762598b722eaeb6f57e5f0b0e82d90af48bb05c354b514e174be44
+
+diff --git a/utils/filebrowser/Makefile b/utils/filebrowser/Makefile
+index 9c848e9..96bd6ef 100644
+--- a/utils/filebrowser/Makefile
++++ b/utils/filebrowser/Makefile
+@@ -7,3 +7,3 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=filebrowser
+-PKG_VERSION:=2.43.0
++PKG_VERSION:=2.63.23
+ PKG_RELEASE:=1
+@@ -12,3 +12,3 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://codeload.github.com/filebrowser/filebrowser/tar.gz/v$(PKG_VERSION)?
+-PKG_HASH:=9c3acee7567986ceef331e3eea0236b4dd9a41bf3874449fbb9bdc22c00a0aab
++PKG_HASH:=18020983f6a4e43d679738738c3f95c52a333a282144046ec152491f2341a152
+
