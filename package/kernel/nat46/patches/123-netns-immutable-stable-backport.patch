@@ -1,0 +1,13 @@
+Linux 6.12.114 backported netns_immutable from Linux 6.15.
+
+--- a/nat46/modules/nat46-netdev.c
++++ b/nat46/modules/nat46-netdev.c
+@@ -182,7 +182,7 @@ static void nat46_netdev_setup(struct net_device *dev)
+ #if LINUX_VERSION_CODE < KERNEL_VERSION(6,12,0)
+ 	dev->features = NETIF_F_NETNS_LOCAL;
+-#elif LINUX_VERSION_CODE < KERNEL_VERSION(6,15,0)
++#elif LINUX_VERSION_CODE < KERNEL_VERSION(6,12,114) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6,13,0) && LINUX_VERSION_CODE < KERNEL_VERSION(6,15,0))
+ 	dev->netns_local = true;
+ #else
+ 	dev->netns_immutable = true;
+ #endif

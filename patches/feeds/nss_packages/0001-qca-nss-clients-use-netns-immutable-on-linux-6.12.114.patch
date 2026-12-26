@@ -1,0 +1,50 @@
+Subject: [PATCH] qca-nss-clients: support the netns_immutable stable backport
+
+diff --git a/qca-nss-clients/patches/0038-gre-netns-immutable-stable-backport.patch b/qca-nss-clients/patches/0038-gre-netns-immutable-stable-backport.patch
+new file mode 100644
+index 0000000..4d51714
+--- /dev/null
++++ b/qca-nss-clients/patches/0038-gre-netns-immutable-stable-backport.patch
+@@ -0,0 +1,18 @@
++Linux 6.12.114 and Linux 6.15 or newer call the field netns_immutable.
++
++--- a/gre/nss_connmgr_gre.c
+++++ b/gre/nss_connmgr_gre.c
++@@ -197,3 +197,7 @@ static int nss_connmgr_gre_dev_init(struct net_device *dev)
++ 		dev->features |= NETIF_F_SG | NETIF_F_FRAGLIST | NETIF_F_HIGHDMA;
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,114) && LINUX_VERSION_CODE < KERNEL_VERSION(6,13,0))
+++		dev->netns_immutable = true;
+++#else
++ 		dev->netns_local = true;
++ #endif
+++#endif
++@@ -217,3 +221,5 @@ static int nss_connmgr_gre_dev_init(struct net_device *dev)
++ 	dev->features |= NETIF_F_NETNS_LOCAL;
+++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,114) && LINUX_VERSION_CODE < KERNEL_VERSION(6,13,0))
+++	dev->netns_immutable = true;
++ #else
++ 	dev->netns_local = true;
+diff --git a/qca-nss-clients/patches-11.4/0038-gre-netns-immutable-stable-backport.patch b/qca-nss-clients/patches-11.4/0038-gre-netns-immutable-stable-backport.patch
+new file mode 100644
+index 0000000..4d51714
+--- /dev/null
++++ b/qca-nss-clients/patches-11.4/0038-gre-netns-immutable-stable-backport.patch
+@@ -0,0 +1,18 @@
++Linux 6.12.114 and Linux 6.15 or newer call the field netns_immutable.
++
++--- a/gre/nss_connmgr_gre.c
+++++ b/gre/nss_connmgr_gre.c
++@@ -197,3 +197,7 @@ static int nss_connmgr_gre_dev_init(struct net_device *dev)
++ 		dev->features |= NETIF_F_SG | NETIF_F_FRAGLIST | NETIF_F_HIGHDMA;
+++#if LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,114) && LINUX_VERSION_CODE < KERNEL_VERSION(6,13,0))
+++		dev->netns_immutable = true;
+++#else
++ 		dev->netns_local = true;
++ #endif
+++#endif
++@@ -217,3 +221,5 @@ static int nss_connmgr_gre_dev_init(struct net_device *dev)
++ 	dev->features |= NETIF_F_NETNS_LOCAL;
+++#elif LINUX_VERSION_CODE >= KERNEL_VERSION(6,15,0) || (LINUX_VERSION_CODE >= KERNEL_VERSION(6,12,114) && LINUX_VERSION_CODE < KERNEL_VERSION(6,13,0))
+++	dev->netns_immutable = true;
++ #else
++ 	dev->netns_local = true;
