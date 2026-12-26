@@ -65,3 +65,36 @@ logread -e nss-wifi
 
 Generate traffic from an attached client to check forwarding counters.
 A loaded driver alone cannot establish how much traffic was offloaded.
+
+## Switching this board between the two builds
+
+The two builds use different Ethernet drivers and firewall options.
+Keep an off-device backup of the daily build's configuration and the
+matching sysupgrade image. Preserve the original backup for the return
+trip. Make any migration changes on a separate copy.
+
+For a configuration carried over from the daily NSS build, remove the
+old /etc/firewall.d/qca-nss-ecm include and its fullcone option in the
+test copy. Set both flow_offloading and flow_offloading_hw to 1 for the
+experiment. Keep the zones, forwarding policy, access rules and network
+devices intact. Recheck the network names, SSH access and availability
+of any remote management service before installing an image.
+
+After boot, check the firewall and the actual state of the offload
+drivers. Give the NSS startup check time to finish. If the pending marker
+persists, inspect the service log before changing anything.
+
+```sh
+fw4 check
+nft list table inet fw4 | grep -E 'flowtable |flags offload'
+cat /sys/class/net/wan/carrier
+cat /sys/class/net/wan/speed
+cat /sys/kernel/debug/*.nss/boot
+logread -e nss-wifi
+```
+
+For the return to main, restore the saved daily configuration with
+the matching main image. Confirm that ECM loads and that the original
+firewall settings, wireless networks and management access are back.
+Treat configuration archives as private because they can contain
+account credentials and host keys.
