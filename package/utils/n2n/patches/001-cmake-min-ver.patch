@@ -1,7 +1,9 @@
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@
+@@ -1,4 +1,4 @@
 -project(n2n)
--cmake_minimum_required(VERSION 2.8)
-+cmake_minimum_required(VERSION 3.5...3.27)
+-cmake_minimum_required(VERSION 2.6)
++cmake_minimum_required(VERSION 3.10)
 +project(n2n C)
+ include(CheckFunctionExists)
+ SET(CMAKE_VERBOSE_MAKEFILE ON)
