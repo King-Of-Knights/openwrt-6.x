@@ -92,10 +92,10 @@ Signed-off-by: Namjae Jeon <linkinjeon@kernel.org>
  void ksmbd_tcp_destroy(void)
  {
  	struct interface *iface, *tmp;
-@@ -653,6 +670,7 @@ void ksmbd_tcp_destroy(void)
- 	unregister_netdevice_notifier(&ksmbd_netdev_notifier);
+@@ -665,6 +682,7 @@ void ksmbd_tcp_destroy(void)
+ 	rtnl_unlock();
  
- 	list_for_each_entry_safe(iface, tmp, &iface_list, entry) {
+ 	list_for_each_entry_safe(iface, tmp, &iface_list_to_free, entry) {
 +		ksmbd_tcp_stop_listener(iface);
  		list_del(&iface->entry);
  		kfree(iface->name);
