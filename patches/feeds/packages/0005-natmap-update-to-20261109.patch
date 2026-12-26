@@ -1,0 +1,23 @@
+Subject: [PATCH] natmap: update to 20261109 and match the license filename
+
+Use the release archive for tag b7c09eb633d7 with the bundled task library.
+
+diff --git a/net/natmap/Makefile b/net/natmap/Makefile
+index 3d6d248..458d7b9 100644
+--- a/net/natmap/Makefile
++++ b/net/natmap/Makefile
+@@ -3,3 +3,3 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=natmap
+-PKG_VERSION:=20260214
++PKG_VERSION:=20261109
+ PKG_RELEASE:=1
+@@ -8,3 +8,3 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+ PKG_SOURCE_URL:=https://github.com/heiher/natmap/releases/download/$(PKG_VERSION)
+-PKG_HASH:=1562f16b2e222690c32ed6f69d25aa7a59a4319d00d63b1bd4b98010db035159
++PKG_HASH:=1b34055b8df2b9bfd79d7fd519dedb6d1cca50e8bcf37b348e3c86760a718c88
+
+@@ -12,3 +12,3 @@ PKG_MAINTAINER:=Richard Yu <yurichard3839@gmail.com>, Ray Wang <git@hev.cc>
+ PKG_LICENSE:=MIT
+-PKG_LICENSE_FILES:=License
++PKG_LICENSE_FILES:=LICENSE
+

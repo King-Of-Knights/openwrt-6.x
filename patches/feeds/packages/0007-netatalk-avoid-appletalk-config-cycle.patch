@@ -1,0 +1,23 @@
+Subject: [PATCH] netatalk: make the AppleTalk option select its kernel module
+
+Keep the conditional runtime dependency, but leave the menu selection to
+Config.in so the kernel module target constraint does not create a cycle.
+
+diff --git a/net/netatalk/Config.in b/net/netatalk/Config.in
+index 8d2a0e54..c12c4591 100644
+--- a/net/netatalk/Config.in
++++ b/net/netatalk/Config.in
+@@ -4,2 +4,4 @@ if PACKAGE_netatalk-full
+ 		bool "Enable AppleTalk support."
++		depends on LINUX_6_18
++		select PACKAGE_kmod-appletalk
+ 		default y
+diff --git a/net/netatalk/Makefile b/net/netatalk/Makefile
+index 8b35f815..c7d59701 100644
+--- a/net/netatalk/Makefile
++++ b/net/netatalk/Makefile
+@@ -56,3 +56,3 @@ define Package/netatalk-full
+   DEPENDS+= \
+-    +PACKAGE_NETATALK_APPLETALK:kmod-appletalk \
++    $(if $(DUMP),,+PACKAGE_NETATALK_APPLETALK:kmod-appletalk) \
+     +PACKAGE_NETATALK_ZEROCONF:libavahi-client \

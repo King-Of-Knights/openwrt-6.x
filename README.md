@@ -1,5 +1,8 @@
 # OpenWrt with PPE and NSS offload for IPQ807x and IPQ60xx
 
+For this fork, use the [GL-AXT1800 Linux 6.18 build guide](seeds/gl-axt1800/README.md).
+The general project notes below describe the upstream tree.
+
 OpenWrt main with hardware offload for Qualcomm IPQ807x and IPQ60xx routers
 in the `qualcommax` target, such as the Xiaomi AX3600, Redmi AX6, Linksys
 MX4300 and MR7350, Dynalink DL-WRX36 and GL.iNet GL-AX1800. It runs
@@ -57,7 +60,7 @@ data-path rings to the firmware. The only package taken from the
 [nss-packages](https://github.com/JuliusBairaktaris/nss-packages) feed
 (branch `ppe-nss`) is `nss-firmware`.
 
-## Building
+## Building the upstream tree
 
 ```sh
 git clone -b ppe-nss https://github.com/JuliusBairaktaris/openwrt-ppe-nss.git
@@ -82,8 +85,8 @@ a luci fork in the builder. Its
 [README](https://github.com/JuliusBairaktaris/Qualcommax_NSS_Builder#build-it-yourself)
 builds the exact release images.
 
-`ppe-nss` is rebased often. Update with
-`git fetch origin && git reset --hard origin/ppe-nss`, not `git pull`.
+The upstream branch is rebased frequently. Keep this fork's 6.18 and
+GL-AXT1800 changes when integrating upstream updates.
 
 ## Acknowledgements
 

@@ -1,0 +1,18 @@
+Subject: [PATCH] haproxy: update the 3.4 branch to 3.4.11
+
+Use the upstream SHA256 file from www.haproxy.org/download/3.4/src/.
+
+diff --git a/net/haproxy/Makefile b/net/haproxy/Makefile
+index 7b9b2a9..e7e6788 100644
+--- a/net/haproxy/Makefile
++++ b/net/haproxy/Makefile
+@@ -12,3 +12,3 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=haproxy
+-PKG_VERSION:=3.4.9
++PKG_VERSION:=3.4.11
+ PKG_RELEASE:=1
+@@ -17,3 +17,3 @@ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.gz
+ PKG_SOURCE_URL:=https://www.haproxy.org/download/3.4/src
+-PKG_HASH:=896c55b6029ec2a841617e92a327a335f36a8968e7d51a47eada159673c2f320
++PKG_HASH:=1aa2b702e4a8a9ee59840cfc93ee267df0184b8d8405807c54795ef91972efb7
+

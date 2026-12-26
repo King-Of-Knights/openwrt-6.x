@@ -1,0 +1,42 @@
+CONFIG_TARGET_qualcommax=y
+CONFIG_TARGET_qualcommax_ipq60xx=y
+CONFIG_TARGET_qualcommax_ipq60xx_DEVICE_glinet_gl-axt1800=y
+CONFIG_PACKAGE_kmod-nss-wifi-drv=y
+CONFIG_ATH11K_NSS_WIFI=y
+CONFIG_PACKAGE_nss-firmware-ipq60xx=y
+CONFIG_PACKAGE_kmod-nft-offload=y
+CONFIG_PACKAGE_wpad-openssl=y
+# CONFIG_PACKAGE_wpad-basic-mbedtls is not set
+# CONFIG_PACKAGE_dnsmasq is not set
+CONFIG_PACKAGE_dnsmasq-full=y
+CONFIG_PACKAGE_dnsmasq_full_nftset=y
+CONFIG_PACKAGE_kmod-ath11k-ahb=y
+CONFIG_PACKAGE_ath11k-firmware-ipq6018=y
+CONFIG_PACKAGE_luci=y
+CONFIG_PACKAGE_fancontrol=y
+CONFIG_PACKAGE_luci-app-fancontrol=y
+CONFIG_PACKAGE_kmod-tun=y
+CONFIG_PACKAGE_n2n=y
+CONFIG_PACKAGE_luci-app-n2n=y
+CONFIG_PACKAGE_luci-app-passwall=y
+CONFIG_PACKAGE_luci-app-passwall_Nftables_Transparent_Proxy=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_SmartDNS=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_V2ray_Geodata=y
+CONFIG_PACKAGE_luci-app-passwall_INCLUDE_Xray=y
+CONFIG_PACKAGE_xray-core=y
+CONFIG_PACKAGE_v2ray-geoip=y
+CONFIG_PACKAGE_v2ray-geosite=y
+CONFIG_PACKAGE_smartdns=y
+CONFIG_PACKAGE_smartdns-ui=y
+CONFIG_PACKAGE_luci-app-smartdns=y
+CONFIG_PACKAGE_luci-app-smartdns_INCLUDE_WebUI=y
+CONFIG_PACKAGE_luci-app-ddns-go=y
+CONFIG_PACKAGE_luci-app-filebrowser=y
+# CONFIG_NODEJS_22 is not set
+CONFIG_NODEJS_24=y
+CONFIG_NODEJS_HOST_BIN=y
+CONFIG_NSS_FIRMWARE_VERSION_12_5=y
+CONFIG_PACKAGE_luci-app-cpufreq=y
+CONFIG_PACKAGE_automount=y
+CONFIG_PACKAGE_ntfs3-mount=y
+CONFIG_PACKAGE_ipv6helper=y

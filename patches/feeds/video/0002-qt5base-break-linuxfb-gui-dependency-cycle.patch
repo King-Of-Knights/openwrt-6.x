@@ -1,0 +1,14 @@
+Subject: [PATCH] qt5base: make linuxfb depend on the GUI package
+
+The DRM option already depends on the GUI package. Avoid selecting
+the parent from a plugin which depends on the parent's DRM option.
+
+diff --git a/frameworks/qt5/qt5base/Makefile b/frameworks/qt5/qt5base/Makefile
+index d78ce5c..931623d 100644
+--- a/frameworks/qt5/qt5base/Makefile
++++ b/frameworks/qt5/qt5base/Makefile
+@@ -227,3 +227,3 @@ define Package/qt5base-plugin-platforms-linuxfb
+   TITLE+=platform linuxfb (plugin)
+-  DEPENDS+=+qt5base-core +qt5base-gui +libfreetype +BUILD_qt5base-gui_DRM:libdrm +PACKAGE_qt5base-input-autodiscovery:libudev +PACKAGE_qt5base-plugin-input-libinput:libinput
++  DEPENDS+=+qt5base-core @PACKAGE_qt5base-gui +libfreetype +BUILD_qt5base-gui_DRM:libdrm +PACKAGE_qt5base-input-autodiscovery:libudev +PACKAGE_qt5base-plugin-input-libinput:libinput
+ endef
