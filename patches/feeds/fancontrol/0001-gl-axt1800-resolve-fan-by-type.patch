@@ -1,0 +1,46 @@
+Subject: [PATCH] fancontrol: identify the GL-AXT1800 PWM fan by type
+
+The CPU, PWM and radio cooling device numbers can move on a new kernel.
+Preserve explicit non-thermal paths and refuse incompatible PWM ranges.
+
+diff --git a/fancontrol/Makefile b/fancontrol/Makefile
+index eaeda22..2a63ccf 100644
+--- a/fancontrol/Makefile
++++ b/fancontrol/Makefile
+@@ -3,5 +3,5 @@ include $(TOPDIR)/rules.mk
+ PKG_NAME:=fancontrol
+ PKG_VERSION:=1
+-PKG_RELEASE:=3
++PKG_RELEASE:=4
+
+
+diff --git a/fancontrol/files/fancontrol.init b/fancontrol/files/fancontrol.init
+index de6a0e6..ba61b4a 100755
+--- a/fancontrol/files/fancontrol.init
++++ b/fancontrol/files/fancontrol.init
+@@ -24,4 +24,25 @@ start_service() {
+     config_get thermal_file settings thermal_file
+     config_get fan_file settings fan_file
++
++    # Cooling devices are numbered in probe order. Never send a PWM
++    # value to the CPU or the wireless thermal governor.
++    if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "glinet,gl-axt1800" ]; then
++        case "$fan_file" in
++            ""|/sys/devices/virtual/thermal/cooling_device*/cur_state|/sys/class/thermal/cooling_device*/cur_state)
++                local dev
++                fan_file=
++                for dev in /sys/class/thermal/cooling_device*; do
++                    [ "$(cat "$dev/type" 2>/dev/null)" = "pwm-fan" ] || continue
++                    [ "$(cat "$dev/max_state" 2>/dev/null)" = "255" ] || continue
++                    fan_file="$dev/cur_state"
++                    break
++                done
++                if [ -z "$fan_file" ]; then
++                    logger -t fancontrol "GL-AXT1800 PWM cooling device unavailable"
++                    return 1
++                fi
++                ;;
++        esac
++    fi
+     config_get start_temp settings start_temp
+     config_get start_speed settings start_speed
