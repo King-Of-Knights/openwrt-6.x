@@ -250,20 +250,16 @@ endef
 $(eval $(call KernelPackage,lib-raid6))
 
 
+# arm64 uses a separate module name in newer 6.12 stable releases.
+XOR_NEON_MODULE:=$(firstword $(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon-arm64.ko $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko))
+
 define KernelPackage/lib-xor
   SUBMENU:=$(LIB_MENU)
   TITLE:=XOR blocks algorithm support
   HIDDEN:=1
   KCONFIG:=CONFIG_XOR_BLOCKS
-ifneq ($(wildcard $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko),)
-  FILES:= \
-    $(LINUX_DIR)/crypto/xor.ko \
-    $(LINUX_DIR)/arch/$(LINUX_KARCH)/lib/xor-neon.ko
-  AUTOLOAD:=$(call AutoProbe,xor-neon xor)
-else
-  FILES:=$(LINUX_DIR)/crypto/xor.ko
-  AUTOLOAD:=$(call AutoProbe,xor)
-endif
+  FILES:=$(LINUX_DIR)/crypto/xor.ko $(XOR_NEON_MODULE)
+  AUTOLOAD:=$(call AutoProbe,$(basename $(notdir $(XOR_NEON_MODULE))) xor)
 endef
 
 define KernelPackage/lib-xor/description
