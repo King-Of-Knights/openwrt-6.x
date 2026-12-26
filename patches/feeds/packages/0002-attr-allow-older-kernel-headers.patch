@@ -1,0 +1,51 @@
+Subject: [PATCH] attr: support Linux 6.12 headers with current musl
+
+diff --git a/utils/attr/patches/100-use-local-xattrat-layout.patch b/utils/attr/patches/100-use-local-xattrat-layout.patch
+new file mode 100644
+index 0000000..1a65575
+--- /dev/null
++++ b/utils/attr/patches/100-use-local-xattrat-layout.patch
+@@ -0,0 +1,43 @@
++Subject: attr: keep xattrat usable with pre-6.13 headers
++
++Use the stable argument layout from include/uapi/linux/xattr.h without
++requiring a definition of struct xattr_args. The existing ENOSYS
++fallback in the tools still applies when the kernel lacks the calls.
++
++--- a/libmisc/xattrat.c
+++++ b/libmisc/xattrat.c
++@@ -19,5 +19,5 @@
++ 
++ #include "config.h"
++-#include <linux/xattr.h>
+++#include <linux/types.h>
++ #include <sys/syscall.h>
++ #include <unistd.h>
++@@ -25,4 +25,13 @@
++ 
++ #include "xattrat.h"
+++
+++/* The libc syscall numbers may be newer than the kernel headers.
+++ * Keep the Linux xattrat argument layout local to the two wrappers.
+++ */
+++struct attr_linux_xattrat {
+++        __aligned_u64 value;
+++        __u32 size;
+++        __u32 flags;
+++};
++ 
++ #pragma GCC diagnostic ignored "-Wunused-parameter"
++@@ -33,5 +42,5 @@
++ {
++ #ifdef __NR_getxattrat
++-	struct xattr_args uargs = {
+++	struct attr_linux_xattrat uargs = {
++ 		.value = (unsigned long)value,
++ 		.size = size,
++@@ -51,5 +60,5 @@
++ {
++ #ifdef __NR_setxattrat
++-	struct xattr_args uargs = {
+++	struct attr_linux_xattrat uargs = {
++ 		.value = (unsigned long)value,
++ 		.size = size,
