@@ -32,7 +32,21 @@ git -C feeds/rust-legacy archive HEAD lang/rust devel/rust-bindgen net/smartdns 
 ./scripts/feeds install -a
 ```
 
-Select the GL-AXT1800 IPQ60xx target, NSS 11.4, ath11k NSS support,
-NSS-DP and ECM. Restore the desired build configuration before running
-`make defconfig`. Keep private settings and generated images outside Git.
-Check `bin/targets/qualcommax/ipq60xx/*.manifest` for the actual versions.
+The optional seed selects this board, the 512 MiB ath11k memory profile,
+NSS 11.4, NSS-DP, ECM and Wi-Fi offload. It also selects N2N, PassWall,
+SmartDNS, DDNS-Go, File Browser and the board fan controller. Node.js 24
+builds the File Browser frontend on the host.
+
+On a clean tree, start with the seed or supply an existing configuration.
+Keep private settings, signing keys and generated images outside Git.
+
+```bash
+test -e .config || cp nss-setup/gl-axt1800/config.seed .config
+make defconfig
+make download -j8
+make -j"$(nproc)"
+```
+
+Check the actual versions in `bin/targets/qualcommax/ipq60xx/*.manifest`.
+The seed contains package choices only. It has no network credentials or
+configuration for remote management. Verify recovery access before upgrading.
