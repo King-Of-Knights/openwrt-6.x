@@ -38,6 +38,7 @@
 		fan-supply = <&vcc_fan>;
 		interrupt-parent = <&tlmm>;
 		interrupts = <31 IRQ_TYPE_EDGE_RISING>;
+		/* The fan controller writes a PWM value as the cooling state. */
 		cooling-levels = <0 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36
 				36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 36 37 38 39
 				40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59
@@ -78,17 +79,17 @@
 
 			cooling-maps {
 				cpu-active-high {
-					cooling-device = <&fan 3 3>;
+					cooling-device = <&fan 255 255>;
 					trip = <&cpu_trip_high>;
 				};
 
 				cpu-active-med {
-					cooling-device = <&fan 2 2>;
+					cooling-device = <&fan 192 192>;
 					trip = <&cpu_trip_med>;
 				};
 
 				cpu-active-low {
-					cooling-device = <&fan 1 1>;
+					cooling-device = <&fan 128 128>;
 					trip = <&cpu_trip_low>;
 				};
 			};
