@@ -64,7 +64,6 @@
 		usb {
 			color = <LED_COLOR_ID_BLUE>;
 			function = LED_FUNCTION_USB;
-			gpios = <&tlmm 30 GPIO_ACTIVE_HIGH>;
 			pwms = <&pwm 1 650000>;
 			max-brightness = <255>;
 			trigger-sources = <&usb3_port1>, <&usb3_port2>;
