@@ -241,7 +241,7 @@
 
 	phy-handle = <&qca8072>;
 	nvmem-cell-names = "mac-address";
-	nvmem-cells = <&eth1addr 0>;
+	nvmem-cells = <&eth1addr>;
 	label = "lan2";
 };
 
@@ -251,7 +251,7 @@
 	phy-mode = "sgmii";
 	phy-handle = <&qca8081>;
 	nvmem-cell-names = "mac-address";
-	nvmem-cells = <&ethaddr 0>;
+	nvmem-cells = <&ethaddr>;
 	label = "lan1";
 };
 

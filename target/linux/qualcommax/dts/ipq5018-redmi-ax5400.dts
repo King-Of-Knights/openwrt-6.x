@@ -308,7 +308,7 @@
 &dp1 {
 	status = "okay";
 
-	nvmem-cells = <&mac_addr_dp1 0>;
+	nvmem-cells = <&mac_addr_dp1>;
 	nvmem-cell-names = "mac-address";
 };
 
@@ -316,7 +316,7 @@
 &dp2 {
 	status = "okay";
 
-	nvmem-cells = <&mac_addr_dp2 0>;
+	nvmem-cells = <&mac_addr_dp2>;
 	nvmem-cell-names = "mac-address";
 
 	fixed-link {
@@ -380,7 +380,7 @@
 				label = "wan";
 				phy-handle = <&qca8337_0>;
 
-				nvmem-cells = <&mac_addr_dp1 0>;
+				nvmem-cells = <&mac_addr_dp1>;
 				nvmem-cell-names = "mac-address";
 			};
 
