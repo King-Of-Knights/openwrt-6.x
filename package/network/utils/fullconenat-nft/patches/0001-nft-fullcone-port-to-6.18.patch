@@ -1,0 +1,102 @@
+Subject: [PATCH] nft-fullcone: parse NAT attributes and respect conntrack notifier ownership
+
+Update the validation callback as in main. Read the flags and port
+registers that nftables sends and balance namespace references
+when initialization fails. Reserve the
+single notifier slot for ctnetlink on kernels configured with it.
+Mapping lookups already validate conntrack tuples. A check-only
+ruleset must never clear another notifier on teardown.
+
+---
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -59,7 +59,7 @@
+ };
+
+ static const struct nla_policy nft_fullcone_policy[NFTA_FULLCONE_MAX + 1] = {
+-	[NFTA_FULLCONE_FLAGS] = {.type = NLA_U32 },
++	[NFTA_FULLCONE_FLAGS] = NLA_POLICY_MASK(NLA_BE32, NF_NAT_RANGE_MASK),
+ 	[NFTA_FULLCONE_REG_PROTO_MIN] = {.type = NLA_U32 },
+ 	[NFTA_FULLCONE_REG_PROTO_MAX] = {.type = NLA_U32 },
+ };
+@@ -121,7 +121,7 @@
+ }
+ #endif
+
+-static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr, const struct nft_data **data)
++static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr)
+ {
+ 	int err;
+
+@@ -133,12 +133,39 @@
+ 	return nft_chain_validate_hooks(ctx->chain, (1 << NF_INET_PRE_ROUTING) | (1 << NF_INET_POST_ROUTING));
+ }
+
+-static int nft_fullcone_init(const struct nft_ctx *ctx, const struct nft_expr *expr, const struct nlattr *const tb[])
+-{
++static int nft_fullcone_init(const struct nft_ctx *ctx,
++			     const struct nft_expr *expr,
++			     const struct nlattr * const tb[])
++{
++	u32 plen = sizeof_field(struct nf_nat_range, min_proto.all);
++	struct nft_fullcone *priv = nft_expr_priv(expr);
++	int register_ct_notifier_ret = 0;
+ 	int err;
+-	int register_ct_notifier_ret = 0;
++
++	if (tb[NFTA_FULLCONE_FLAGS])
++		priv->flags = ntohl(nla_get_be32(tb[NFTA_FULLCONE_FLAGS]));
++
++	if (tb[NFTA_FULLCONE_REG_PROTO_MIN]) {
++		err = nft_parse_register_load(ctx, tb[NFTA_FULLCONE_REG_PROTO_MIN],
++					      &priv->sreg_proto_min, plen);
++		if (err < 0)
++			return err;
++
++		if (tb[NFTA_FULLCONE_REG_PROTO_MAX]) {
++			err = nft_parse_register_load(ctx, tb[NFTA_FULLCONE_REG_PROTO_MAX],
++						      &priv->sreg_proto_max, plen);
++			if (err < 0)
++				return err;
++		} else {
++			priv->sreg_proto_max = priv->sreg_proto_min;
++		}
++	} else if (tb[NFTA_FULLCONE_REG_PROTO_MAX]) {
++		return -EINVAL;
++	}
+
+ 	err = nf_ct_netns_get(ctx->net, ctx->family);
++	if (err < 0)
++		return err;
+
+ 	mutex_lock(&nf_ct_net_event_lock);
+
+@@ -157,9 +184,15 @@
+ #endif
+
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+-		if (!READ_ONCE(ctx->net->ct.nf_conntrack_event_cb)) {
+-			nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
++		/* With a single notifier slot, leave ctnetlink in charge.
++		 * The mapping lookup already checks live conntrack tuples.
++		 */
++		if (IS_ENABLED(CONFIG_NF_CT_NETLINK) ||
++		    rcu_access_pointer(ctx->net->ct.nf_conntrack_event_cb)) {
++			mutex_unlock(&nf_ct_net_event_lock);
++			return 0;
+ 		}
++		nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
+ #else
+ 		register_ct_notifier_ret = nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
+ #endif
+@@ -249,7 +282,9 @@
+ 	if (module_refer_count == 0) {
+ 		if (ct_event_notifier_registered) {
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+-			nf_conntrack_unregister_notifier(ctx->net);
++			if (rcu_access_pointer(ctx->net->ct.nf_conntrack_event_cb) ==
++			    &ct_event_notifier)
++				nf_conntrack_unregister_notifier(ctx->net);
+ #else
+ 			nf_conntrack_unregister_notifier(ctx->net, &ct_event_notifier);
+ #endif

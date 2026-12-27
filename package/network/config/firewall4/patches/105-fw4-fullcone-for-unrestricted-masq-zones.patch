@@ -1,0 +1,113 @@
+Subject: [PATCH] firewall4: support opt-in FullCone for unrestricted masquerade zones
+
+Adapt the FullCone switches from Syrone Wong and ZiMing Mo's
+firewall4 patch in main to 3722eadc. Probe each enabled family
+independently and preserve existing redirect precedence, subnet
+restrictions and flowtable device handling. Keep defaults unchanged.
+
+---
+--- a/root/usr/share/firewall4/templates/ruleset.uc
++++ b/root/usr/share/firewall4/templates/ruleset.uc
+@@ -333,6 +333,12 @@
+ {%   for (let redirect in fw4.redirects(`dstnat_${zone.name}`)): %}
+ 		{%+ include("redirect.uc", { fw4, zone, redirect }) %}
+ {%   endfor %}
++{%   if (zone.fullcone): %}
++		meta nfproto ipv4 fullcone comment "!fw4: Handle {{ zone.name }} IPv4 fullcone NAT dstnat traffic"
++{%   endif %}
++{%   if (zone.fullcone6): %}
++		meta nfproto ipv6 fullcone comment "!fw4: Handle {{ zone.name }} IPv6 fullcone NAT dstnat traffic"
++{%   endif %}
+ {%   fw4.includes('chain-append', `dstnat_${zone.name}`) %}
+ 	}
+
+@@ -343,20 +349,26 @@
+ {%   for (let redirect in fw4.redirects(`srcnat_${zone.name}`)): %}
+ 		{%+ include("redirect.uc", { fw4, zone, redirect }) %}
+ {%   endfor %}
+-{%   if (zone.masq): %}
++{%   if (zone.masq && !zone.fullcone): %}
+ {%    for (let saddrs in zone.masq4_src_subnets): %}
+ {%     for (let daddrs in zone.masq4_dest_subnets): %}
+ 		{%+ include("zone-masq.uc", { fw4, zone, family: 4, saddrs, daddrs }) %}
+ {%     endfor %}
+ {%    endfor %}
+ {%   endif %}
+-{%   if (zone.masq6): %}
++{%   if (zone.masq6 && !zone.fullcone6): %}
+ {%    for (let saddrs in zone.masq6_src_subnets): %}
+ {%     for (let daddrs in zone.masq6_dest_subnets): %}
+ 		{%+ include("zone-masq.uc", { fw4, zone, family: 6, saddrs, daddrs }) %}
+ {%     endfor %}
+ {%    endfor %}
+ {%   endif %}
++{%   if (zone.fullcone): %}
++		meta nfproto ipv4 fullcone comment "!fw4: Handle {{ zone.name }} IPv4 fullcone NAT srcnat traffic"
++{%   endif %}
++{%   if (zone.fullcone6): %}
++		meta nfproto ipv6 fullcone comment "!fw4: Handle {{ zone.name }} IPv6 fullcone NAT srcnat traffic"
++{%   endif %}
+ {%   fw4.includes('chain-append', `srcnat_${zone.name}`) %}
+ 	}
+
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -572,6 +572,16 @@
+ 	return info || [];
+ }
+
++function nft_try_fullcone(family) {
++	let test = `add table inet fw4-fullcone-test;
++		add chain inet fw4-fullcone-test pre { type nat hook prerouting priority dstnat; }
++		add chain inet fw4-fullcone-test post { type nat hook postrouting priority srcnat; }
++		add rule inet fw4-fullcone-test pre meta nfproto ${family} fullcone
++		add rule inet fw4-fullcone-test post meta nfproto ${family} fullcone`;
++
++	return system(`/usr/sbin/nft -c '${test}' 2>/dev/null`) == 0;
++}
++
+ function nft_try_hw_offload(devices) {
+ 	let nft_test = `
+ 		add table inet fw4-hw-offload-test;
+@@ -2330,6 +2340,8 @@
+ 			disable_ipv6: [ "bool", null, UNSUPPORTED ],
+ 			flow_offloading: [ "bool", "0" ],
+ 			flow_offloading_hw: [ "bool", "0" ],
++			fullcone: [ "bool", "0" ],
++			fullcone6: [ "bool", "0" ],
+
+ 			auto_includes: [ "bool", "1" ]
+ 		});
+@@ -2338,6 +2350,16 @@
+ 			defs.synflood_protect = defs.syn_flood;
+
+ 		delete defs.syn_flood;
++
++		if (defs.fullcone && !nft_try_fullcone("ipv4")) {
++			this.warn_section(data, "IPv4 FullCone unavailable, using masquerade");
++			defs.fullcone = false;
++		}
++
++		if (defs.fullcone6 && !nft_try_fullcone("ipv6")) {
++			this.warn_section(data, "IPv6 FullCone unavailable, using masquerade");
++			defs.fullcone6 = false;
++		}
+
+ 		this.state.defaults = defs;
+ 	},
+@@ -2591,6 +2613,15 @@
+
+ 		if (zone.masq || zone.masq6)
+ 			zone.dflags.snat = true;
++
++		// A restricted masquerade rule must not become an unrestricted mapping.
++		let restricted = length(zone.masq_src) || length(zone.masq_dest);
++
++		zone.fullcone = zone.masq && this.state.defaults.fullcone && !restricted;
++		zone.fullcone6 = zone.masq6 && this.state.defaults.fullcone6 && !restricted;
++
++		if (zone.fullcone || zone.fullcone6)
++			zone.dflags.dnat = true;
+
+ 		if ((zone.auto_helper && !(zone.masq || zone.masq6)) || length(zone.helper)) {
+ 			zone.dflags.helper = false;

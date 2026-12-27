@@ -5,6 +5,7 @@ CONFIG_PACKAGE_kmod-nss-wifi-drv=y
 CONFIG_ATH11K_NSS_WIFI=y
 CONFIG_PACKAGE_nss-firmware-ipq60xx=y
 CONFIG_PACKAGE_kmod-nft-offload=y
+CONFIG_PACKAGE_kmod-nft-fullcone=y
 CONFIG_PACKAGE_wpad-openssl=y
 # CONFIG_PACKAGE_wpad-basic-mbedtls is not set
 # CONFIG_PACKAGE_dnsmasq is not set

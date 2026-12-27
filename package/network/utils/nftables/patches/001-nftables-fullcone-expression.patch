@@ -1,0 +1,238 @@
+Subject: [PATCH] nftables: support fullcone in text and JSON rulesets
+
+Port Syrone Wong's 58c89e876871 patch in the main branch to 1.1.7.
+Handle scanner contexts, share the masquerade arguments, preserve
+the JSON type table and avoid merging rules with different port
+ranges. Follow the attribute IDs of nft-fullcone 07d93b62.
+
+---
+--- a/include/linux/netfilter/nf_tables.h
++++ b/include/linux/netfilter/nf_tables.h
+@@ -1500,6 +1500,22 @@
+ #define NFTA_MASQ_MAX		(__NFTA_MASQ_MAX - 1)
+
+ /**
++ * enum nft_fullcone_attributes - nf_tables fullcone expression attributes
++ *
++ * @NFTA_FULLCONE_FLAGS: NAT flags (see NF_NAT_RANGE_* in linux/netfilter/nf_nat.h) (NLA_U32)
++ * @NFTA_FULLCONE_REG_PROTO_MIN: source register of proto range start (NLA_U32: nft_registers)
++ * @NFTA_FULLCONE_REG_PROTO_MAX: source register of proto range end (NLA_U32: nft_registers)
++ */
++enum nft_fullcone_attributes {
++	NFTA_FULLCONE_UNSPEC,
++	NFTA_FULLCONE_REG_PROTO_MIN,
++	NFTA_FULLCONE_REG_PROTO_MAX,
++	NFTA_FULLCONE_FLAGS,
++	__NFTA_FULLCONE_MAX
++};
++#define NFTA_FULLCONE_MAX		(__NFTA_FULLCONE_MAX - 1)
++
++/**
+  * enum nft_redir_attributes - nf_tables redirect expression netlink attributes
+  *
+  * @NFTA_REDIR_REG_PROTO_MIN: source register of proto range start (NLA_U32: nft_registers)
+--- a/include/statement.h
++++ b/include/statement.h
+@@ -129,6 +129,7 @@
+ 	__NFT_NAT_SNAT = NFT_NAT_SNAT,
+ 	__NFT_NAT_DNAT = NFT_NAT_DNAT,
+ 	NFT_NAT_MASQ,
++	NFT_NAT_FULLCONE,
+ 	NFT_NAT_REDIR,
+ };
+
+--- a/src/evaluate.c
++++ b/src/evaluate.c
+@@ -87,6 +87,8 @@
+ 			return "redirect";
+ 		case NFT_NAT_MASQ:
+ 			return "masquerade";
++		case NFT_NAT_FULLCONE:
++			return "fullcone";
+ 		}
+ 		break;
+ 	default:
+--- a/src/netlink_delinearize.c
++++ b/src/netlink_delinearize.c
+@@ -1507,6 +1507,53 @@
+ 		if (proto == NULL) {
+ 			netlink_error(ctx, loc,
+ 				      "MASQUERADE statement has no proto expression");
++			goto out_err;
++		}
++		expr_set_type(proto, &inet_service_type, BYTEORDER_BIG_ENDIAN);
++		if (stmt->nat.proto != NULL)
++			proto = range_expr_alloc(loc, stmt->nat.proto, proto);
++		stmt->nat.proto = proto;
++	}
++
++	ctx->stmt = stmt;
++	return;
++out_err:
++	stmt_free(stmt);
++}
++
++static void netlink_parse_fullcone(struct netlink_parse_ctx *ctx,
++			       const struct location *loc,
++			       const struct nftnl_expr *nle)
++{
++	enum nft_registers reg1, reg2;
++	struct expr *proto;
++	struct stmt *stmt;
++	uint32_t flags = 0;
++
++	if (nftnl_expr_is_set(nle, NFTNL_EXPR_FULLCONE_FLAGS))
++		flags = nftnl_expr_get_u32(nle, NFTNL_EXPR_FULLCONE_FLAGS);
++
++	stmt = nat_stmt_alloc(loc, NFT_NAT_FULLCONE);
++	stmt->nat.flags = flags;
++
++	reg1 = netlink_parse_register(nle, NFTNL_EXPR_FULLCONE_REG_PROTO_MIN);
++	if (reg1) {
++		proto = netlink_get_register(ctx, loc, reg1);
++		if (proto == NULL) {
++			netlink_error(ctx, loc,
++				      "fullcone statement has no proto expression");
++			goto out_err;
++		}
++		expr_set_type(proto, &inet_service_type, BYTEORDER_BIG_ENDIAN);
++		stmt->nat.proto = proto;
++	}
++
++	reg2 = netlink_parse_register(nle, NFTNL_EXPR_FULLCONE_REG_PROTO_MAX);
++	if (reg2 && reg2 != reg1) {
++		proto = netlink_get_register(ctx, loc, reg2);
++		if (proto == NULL) {
++			netlink_error(ctx, loc,
++				      "fullcone statement has no proto expression");
+ 			goto out_err;
+ 		}
+ 		expr_set_type(proto, &inet_service_type, BYTEORDER_BIG_ENDIAN);
+@@ -1952,6 +1999,7 @@
+ 	{ .name = "tproxy",	.parse = netlink_parse_tproxy },
+ 	{ .name = "notrack",	.parse = netlink_parse_notrack },
+ 	{ .name = "masq",	.parse = netlink_parse_masq },
++	{ .name = "fullcone",	.parse = netlink_parse_fullcone },
+ 	{ .name = "redir",	.parse = netlink_parse_redir },
+ 	{ .name = "dup",	.parse = netlink_parse_dup },
+ 	{ .name = "queue",	.parse = netlink_parse_queue },
+--- a/src/netlink_linearize.c
++++ b/src/netlink_linearize.c
+@@ -1276,6 +1276,13 @@
+ 		nftnl_reg_pmin = NFTNL_EXPR_MASQ_REG_PROTO_MIN;
+ 		nftnl_reg_pmax = NFTNL_EXPR_MASQ_REG_PROTO_MAX;
+ 		break;
++	case NFT_NAT_FULLCONE:
++		nle = alloc_nft_expr("fullcone");
++
++		nftnl_flag_attr = NFTNL_EXPR_FULLCONE_FLAGS;
++		nftnl_reg_pmin = NFTNL_EXPR_FULLCONE_REG_PROTO_MIN;
++		nftnl_reg_pmax = NFTNL_EXPR_FULLCONE_REG_PROTO_MAX;
++		break;
+ 	case NFT_NAT_REDIR:
+ 		nle = alloc_nft_expr("redir");
+
+--- a/src/optimize.c
++++ b/src/optimize.c
+@@ -296,6 +296,10 @@
+ 			    (stmt_b->nat.proto &&
+ 			     stmt_b->nat.proto->etype != EXPR_SYMBOL &&
+ 			     stmt_b->nat.proto->etype != EXPR_RANGE))
++				return false;
++			break;
++		case NFT_NAT_FULLCONE:
++			if (stmt_a->nat.proto || stmt_b->nat.proto)
+ 				return false;
+ 			break;
+ 		case NFT_NAT_MASQ:
+@@ -1216,7 +1220,8 @@
+ 			if (stmt->type == STMT_NAT) {
+ 				if ((stmt->nat.type == NFT_NAT_REDIR &&
+ 				     !stmt->nat.proto) ||
+-				    stmt->nat.type == NFT_NAT_MASQ)
++				    stmt->nat.type == NFT_NAT_MASQ ||
++				    stmt->nat.type == NFT_NAT_FULLCONE)
+ 					return MERGE_BY_NAT;
+
+ 				return MERGE_BY_NAT_MAP;
+--- a/src/parser_bison.y
++++ b/src/parser_bison.y
+@@ -689,6 +689,7 @@
+ %token SNAT			"snat"
+ %token DNAT			"dnat"
+ %token MASQUERADE		"masquerade"
++%token FULLCONE		"fullcone"
+ %token REDIRECT			"redirect"
+ %token RANDOM			"random"
+ %token FULLY_RANDOM		"fully-random"
+@@ -843,8 +844,8 @@
+ %type <val>			limit_burst_pkts limit_burst_bytes limit_mode bytes_unit time_unit quota_mode
+ %type <stmt>			reject_stmt reject_stmt_alloc
+ %destructor { stmt_free($$); }	reject_stmt reject_stmt_alloc
+-%type <stmt>			nat_stmt nat_stmt_alloc masq_stmt masq_stmt_alloc redir_stmt redir_stmt_alloc
+-%destructor { stmt_free($$); }	nat_stmt nat_stmt_alloc masq_stmt masq_stmt_alloc redir_stmt redir_stmt_alloc
++%type <stmt>			nat_stmt nat_stmt_alloc masq_stmt masq_stmt_alloc fullcone_stmt fullcone_stmt_alloc redir_stmt redir_stmt_alloc
++%destructor { stmt_free($$); }	nat_stmt nat_stmt_alloc masq_stmt masq_stmt_alloc fullcone_stmt fullcone_stmt_alloc redir_stmt redir_stmt_alloc
+ %type <val>			nf_nat_flags nf_nat_flag offset_opt
+ %type <stmt>			tproxy_stmt
+ %destructor { stmt_free($$); }	tproxy_stmt
+@@ -3359,6 +3360,7 @@
+ 			|	queue_stmt
+ 			|	ct_stmt
+ 			|	masq_stmt	close_scope_nat
++			|	fullcone_stmt	close_scope_nat
+ 			|	redir_stmt	close_scope_nat
+ 			|	dup_stmt	close_scope_dup
+ 			|	fwd_stmt	close_scope_fwd
+@@ -4174,6 +4176,13 @@
+ 			{
+ 				$<stmt>0->nat.flags = $1;
+ 			}
++			;
++
++fullcone_stmt		:	fullcone_stmt_alloc		masq_stmt_args
++			|	fullcone_stmt_alloc
++			;
++
++fullcone_stmt_alloc		:	FULLCONE	{ $$ = nat_stmt_alloc(&@$, NFT_NAT_FULLCONE); }
+ 			;
+
+ redir_stmt		:	redir_stmt_alloc	redir_stmt_arg
+--- a/src/parser_json.c
++++ b/src/parser_json.c
+@@ -2296,6 +2296,7 @@
+ 		[NFT_NAT_SNAT]	= "snat",
+ 		[NFT_NAT_DNAT]	= "dnat",
+ 		[NFT_NAT_MASQ]	= "masquerade",
++		[NFT_NAT_FULLCONE] = "fullcone",
+ 		[NFT_NAT_REDIR]	= "redirect",
+ 	};
+ 	size_t i;
+@@ -2913,6 +2914,7 @@
+ 		{ "snat", json_parse_nat_stmt },
+ 		{ "dnat", json_parse_nat_stmt },
+ 		{ "masquerade", json_parse_nat_stmt },
++		{ "fullcone", json_parse_nat_stmt },
+ 		{ "redirect", json_parse_nat_stmt },
+ 		{ "reject", json_parse_reject_stmt },
+ 		{ "set", json_parse_set_stmt },
+--- a/src/scanner.l
++++ b/src/scanner.l
+@@ -486,6 +486,7 @@
+ <*>"snat"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_NAT); return SNAT; }
+ <*>"dnat"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_NAT); return DNAT; }
+ <*>"masquerade"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_NAT); return MASQUERADE; }
++<*>"fullcone"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_NAT); return FULLCONE; }
+ <*>"redirect"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_NAT); return REDIRECT; }
+ "random"		{ return RANDOM; }
+ <SCANSTATE_STMT_NAT>{
+--- a/src/statement.c
++++ b/src/statement.c
+@@ -682,6 +682,7 @@
+ 		[NFT_NAT_SNAT]	= "snat",
+ 		[NFT_NAT_DNAT]	= "dnat",
+ 		[NFT_NAT_MASQ]	= "masquerade",
++		[NFT_NAT_FULLCONE] = "fullcone",
+ 		[NFT_NAT_REDIR]	= "redirect",
+ 	};
+

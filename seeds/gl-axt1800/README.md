@@ -46,7 +46,7 @@ make -j"$(nproc)"
 The seed contains package choices only. Keep personal configuration,
 keys and generated images outside Git. Check the manifest in
 `bin/targets/qualcommax/ipq60xx/` for `kmod-nss-wifi-drv`,
-`nss-firmware-ipq60xx`, `kmod-nft-offload` and `kmod-ath11k-ahb`.
+`nss-firmware-ipq60xx`, `kmod-nft-offload`, `kmod-nft-fullcone` and `kmod-ath11k-ahb`.
 The vendor `kmod-qca-nss-dp` and `kmod-qca-nss-ecm` should be absent.
 
 Save the configuration and a known working sysupgrade image off the
@@ -74,10 +74,14 @@ matching sysupgrade image. Preserve the original backup for the return
 trip. Make any migration changes on a separate copy.
 
 For a configuration carried over from the daily NSS build, remove the
-old /etc/firewall.d/qca-nss-ecm include and its fullcone option in the
-test copy. Set both flow_offloading and flow_offloading_hw to 1 for the
-experiment. Keep the zones, forwarding policy, access rules and network
-devices intact. Recheck the network names, SSH access and availability
+old /etc/firewall.d/qca-nss-ecm include from the test copy. Keep the
+fullcone option only if IPv4 FullCone is wanted. New installations
+leave fullcone and fullcone6 off. Each applies only to unrestricted
+masquerade zones for that address family. Check fw4 and both NAT
+chains after reboot. Test UDP from a second external endpoint before
+and after enabling offload. Set flow_offloading and flow_offloading_hw
+to 1 for the experiment. Keep the zones, forwarding policy, access rules
+and network devices intact. Recheck SSH access and availability
 of any remote management service before installing an image.
 
 After boot, check the firewall and the actual state of the offload
